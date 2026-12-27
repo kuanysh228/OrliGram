@@ -39,8 +39,16 @@ Instant View). Открытие в браузере идёт напрямую.
 
 ## Сборка
 
-Готовых установщиков пока нет, собирать из исходников. Нужен
-[Rust](https://rustup.rs).
+Готовые файлы для Windows и Linux лежат в
+[релизах](https://github.com/kuanysh228/OrliGram/releases). На Arch:
+
+```sh
+git clone https://github.com/kuanysh228/OrliGram
+cd OrliGram/packaging/aur/orligram-bin
+makepkg -si
+```
+
+Из исходников нужен [Rust](https://rustup.rs).
 
 ```sh
 git clone https://github.com/kuanysh228/OrliGram

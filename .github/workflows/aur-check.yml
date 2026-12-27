@@ -1,6 +1,6 @@
 name: AUR check
 
-# Manual only: builds the two AUR packages from packaging/aur in an Arch
+# Manual only: builds the AUR package from packaging/aur in an Arch
 # Linux container, to check the PKGBUILDs before they go to the AUR.
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: ["oxigram-bin", "oxigram"]
+        package: ["orligram-bin"]
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:

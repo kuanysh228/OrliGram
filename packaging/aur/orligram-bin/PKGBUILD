@@ -1,0 +1,29 @@
+pkgname=orligram-bin
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="A light native Telegram client in Rust"
+arch=('x86_64' 'aarch64')
+url="https://github.com/kuanysh228/OrliGram"
+license=('MIT')
+depends=('gtk3' 'libayatana-appindicator' 'alsa-lib' 'libxkbcommon' 'libxkbcommon-x11' 'fontconfig' 'dbus'
+         'gstreamer' 'gst-plugins-base-libs' 'hicolor-icon-theme')
+optdepends=('gst-plugins-good: more video formats'
+            'gst-libav: H.264 and other common codecs for video')
+provides=('orligram')
+conflicts=('orligram')
+options=('!strip' '!debug')
+_release="$url/releases/download/v$pkgver"
+source=("LICENSE-$pkgver::https://raw.githubusercontent.com/kuanysh228/OrliGram/v$pkgver/LICENSE")
+source_x86_64=("orligram-$pkgver-x86_64.deb::$_release/orligram-linux-x64-orligram_${pkgver}_amd64.deb")
+source_aarch64=("orligram-$pkgver-aarch64.deb::$_release/orligram-linux-arm64-orligram_${pkgver}_arm64.deb")
+sha256sums=('5120cc6f98fa9adf113073284aceeb271d64005ff8c19ad572c785fe542b71fd')
+sha256sums_x86_64=('08148e735a45489aa9b7e34ea8efcd297bdbd9b16e9c50438a042d8ae34e3bd2')
+sha256sums_aarch64=('1f7071d9860d9fb0f69b9a57da46b02ff31591ee519190e012c2f8faf32a2a28')
+
+package() {
+  bsdtar -xf data.tar.* -C "$pkgdir"
+  if [ -d "$pkgdir/usr/share/icons/hicolor/256x256@2" ]; then
+    mv "$pkgdir/usr/share/icons/hicolor/256x256@2" "$pkgdir/usr/share/icons/hicolor/256x256"
+  fi
+  install -Dm644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

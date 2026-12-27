@@ -1,7 +1,7 @@
 name: Release
 
-# Manual only: builds installers of the native app for Windows, Linux and
-# macOS and attaches them to a DRAFT release, which is published by hand
+# Manual only: builds installers of the native app for Windows and
+# Linux and attaches them to a DRAFT release, which is published by hand
 # after a check. Uses only the built-in GITHUB_TOKEN; no other secrets.
 on:
   workflow_dispatch:
@@ -103,62 +103,6 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: oxigram-${{ matrix.name }}
-          path: out/*
-          if-no-files-found: error
-
-  # Build both macOS architectures on a single runner so they don't compete for
-  # two macos-latest slots and hit GitHub's runner queue timeout.
-  build-macos:
-    permissions:
-      contents: read
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: .
-          key: macos-both
-
-      - name: Install cargo-packager
-        run: cargo install cargo-packager --locked
-
-      - name: Build & package Apple Silicon
-        shell: bash
-        env:
-          # Apple Silicon Macs start at macOS 11.
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
-        run: |
-          cargo build --release --locked -p oxigram-native --target aarch64-apple-darwin
-          sed -i '' 's/^minimum-system-version = .*/minimum-system-version = "11.0"/' native/Cargo.toml
-          (cd native && cargo packager --release --target aarch64-apple-darwin --formats dmg)
-          mkdir -p out
-          shopt -s nullglob
-          for f in target/packager/*.dmg; do cp "$f" "out/orligram-macos-apple-silicon-$(basename "$f")"; done
-          rm -f target/packager/*.dmg
-          ls -l out
-
-      - name: Build & package Intel
-        shell: bash
-        env:
-          # Intel Macs from High Sierra on.
-          MACOSX_DEPLOYMENT_TARGET: "10.13"
-        run: |
-          cargo build --release --locked -p oxigram-native --target x86_64-apple-darwin
-          sed -i '' 's/^minimum-system-version = .*/minimum-system-version = "10.13"/' native/Cargo.toml
-          (cd native && cargo packager --release --target x86_64-apple-darwin --formats dmg)
-          shopt -s nullglob
-          for f in target/packager/*.dmg; do cp "$f" "out/orligram-macos-intel-$(basename "$f")"; done
-          ls -l out
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: oxigram-macos
           path: out/*
           if-no-files-found: error
 
@@ -268,7 +212,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [build, build-macos, build-linux]
+    needs: [build, build-linux]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -303,7 +247,7 @@ jobs:
           prerelease: false
           target_commitish: ${{ github.sha }}
           files: out/*
-          generate_release_notes: true
+          generate_release_notes: false
           body: |
             Какой файл скачать:
             - `orligram-windows-x64-…-setup.exe` — Windows 10/11, 64 бита (обычный ПК)
@@ -311,8 +255,6 @@ jobs:
             - `orligram-windows-arm64-…-setup.exe` — Windows 11 на ARM (Snapdragon, Surface Pro X)
             - `orligram-linux-x64-….deb` / `orligram-linux-arm64-….deb` — Ubuntu, Debian, Mint (Ubuntu 20.04 / Debian 11 и новее; x64 и arm64)
             - `orligram-linux-x64-….AppImage` / `orligram-linux-arm64-….AppImage` — другие дистрибутивы (`chmod +x`, затем запустить); нужен glibc 2.31+ (ALT p10, Fedora 33 и новее)
-            - `orligram-macos-apple-silicon-….dmg` — Mac на M1/M2/M3/M4 (macOS 11+)
-            - `orligram-macos-intel-….dmg` — Mac на Intel (macOS 10.13 High Sierra и новее)
 
             Портативные сборки — без установщика, просто распаковать и запустить:
             - `orligram-windows-x64-portable.zip` (и x86 / arm64) — тот же exe, рядом лежит файл `portable`, поэтому ключи API, сессия, настройки и кэш хранятся **в этой же папке**: папку можно положить на флешку и носить с собой;
@@ -320,6 +262,5 @@ jobs:
 
             Сборки без цифровой подписи:
             - Windows: если SmartScreen предупреждает — «Подробнее» → «Выполнить в любом случае».
-            - macOS: при первом запуске правый клик по OrliGram → «Открыть» (или Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»).
 
             <a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" height="40" alt="Made with Slint"></a>

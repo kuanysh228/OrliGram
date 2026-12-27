@@ -38,7 +38,16 @@ Instant View) hides it. Opening in the browser connects directly.
 
 ## Build
 
-There are no installers yet, build from source with [Rust](https://rustup.rs).
+Windows and Linux builds are in
+[releases](https://github.com/kuanysh228/OrliGram/releases). On Arch:
+
+```sh
+git clone https://github.com/kuanysh228/OrliGram
+cd OrliGram/packaging/aur/orligram-bin
+makepkg -si
+```
+
+To build from source you need [Rust](https://rustup.rs).
 
 ```sh
 git clone https://github.com/kuanysh228/OrliGram

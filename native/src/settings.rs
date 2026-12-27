@@ -102,6 +102,9 @@ pub struct Settings {
     /// The own phone number stays masked (screenshots, screen sharing).
     #[serde(rename = "hidePhone")]
     pub hide_phone: bool,
+    /// Width of the chat list in logical pixels; narrow means pictures only.
+    #[serde(rename = "listWidth")]
+    pub list_width: f32,
 }
 
 impl Default for Settings {
@@ -130,6 +133,7 @@ impl Default for Settings {
             interface_scale: 100,
             collapse_list: true,
             hide_phone: true,
+            list_width: 340.0,
         }
     }
 }
@@ -256,6 +260,13 @@ pub fn wire(window: &AppWindow) {
     window.on_set_interface_scale(set_interface_scale);
     window.set_interface_scale(Settings::load().interface_scale as i32);
     window.set_hide_phone(Settings::load().hide_phone);
+    window.set_list_width(Settings::load().list_width);
+    window.on_save_list_width(|width| {
+        with_app(|app| {
+            app.settings.list_width = width;
+            app.settings.save();
+        });
+    });
     window.on_cycle_language(cycle_language);
     window.set_language_label(language_label(&Settings::load().language).into());
     apply_look(window);

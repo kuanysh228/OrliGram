@@ -267,23 +267,15 @@ pub(crate) fn menu_action(index: i32, action: &str) {
 }
 
 pub fn wire(window: &AppWindow) {
-    window.on_pick_folder(|index| {
-        let changed = STATE.with(|state| {
-            let mut state = state.borrow_mut();
-            let id = if index <= 0 { 0 } else { state.list.get(index as usize - 1).map_or(0, |f| f.id) };
-            let changed = state.active != id;
-            state.active = id;
-            if changed {
-                save_active(id);
-            }
-            changed
+    window.on_pick_folder(pick);
+    // vim's gt / gT: the tabs in a circle, "all chats" first.
+    window.on_step_folder(|step| {
+        let index = STATE.with(|state| {
+            let state = state.borrow();
+            let at = state.list.iter().position(|f| f.id == state.active).map_or(0, |i| i as i32 + 1);
+            (at + step).rem_euclid(state.list.len() as i32 + 1)
         });
-        if changed {
-            with_app(|app| app.refresh_dialogs());
-            if let Some(ui) = ui() {
-                ui.invoke_scroll_dialogs_top();
-            }
-        }
+        pick(index);
     });
     window.on_folder_menu(|index, x, y| {
         if index <= 0 {
@@ -308,6 +300,26 @@ pub fn wire(window: &AppWindow) {
         items.push(crate::context_menu::entry("folder-reset", &tr!("Reset order"), "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"));
         crate::context_menu::show(items, crate::context_menu::MenuTarget::Folder(index), x, y);
     });
+}
+
+/// Shows the tab at `index`; 0 is "all chats".
+fn pick(index: i32) {
+    let changed = STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let id = if index <= 0 { 0 } else { state.list.get(index as usize - 1).map_or(0, |f| f.id) };
+        let changed = state.active != id;
+        state.active = id;
+        if changed {
+            save_active(id);
+        }
+        changed
+    });
+    if changed {
+        with_app(|app| app.refresh_dialogs());
+        if let Some(ui) = ui() {
+            ui.invoke_scroll_dialogs_top();
+        }
+    }
 }
 
 #[cfg(test)]

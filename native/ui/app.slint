@@ -296,6 +296,19 @@ export struct MessageItem {
 }
 
 // What plays now; the state lives in Rust (rows are recreated while scrolling).
+// What a vim-like key or `:` command does (see src/vim.rs).
+export struct VimAction {
+    name: string,
+    count: int,
+}
+
+// A link-hint label (see src/hints.rs).
+export struct Hint {
+    x: length,
+    y: length,
+    label: string,
+}
+
 export global Player {
     // Message id of the track in the open chat, -1 when none
     in property <int> shown: -1;
@@ -531,7 +544,8 @@ component Badge inherits Rectangle {
 
 component DialogRow inherits Rectangle {
     in property <DialogItem> item;
-    in property <bool> narrow;
+    // The narrow list: the picture and the unread count only.
+    in property <bool> compact;
     callback clicked();
     callback context(length, length);
     callback zoom(length);
@@ -595,7 +609,7 @@ component DialogRow inherits Rectangle {
             }
         }
 
-        if !root.narrow: VerticalLayout {
+        if !root.compact: VerticalLayout {
             alignment: center;
             spacing: 3px;
             HorizontalLayout {
@@ -668,11 +682,11 @@ component DialogRow inherits Rectangle {
             }
         }
     }
-    // The counter sits on the picture there.
-    if root.narrow && root.item.unread > 0: Badge {
-        x: parent.width - self.width - 6px;
-        y: parent.height - self.height - 6px;
-        width: max(22px, self.min-width);
+    if root.compact && root.item.unread > 0: Badge {
+        x: root.width - self.width - 4px;
+        y: root.height - self.height - 6px;
+        width: self.preferred-width;
+        height: self.preferred-height;
         count: root.item.unread;
         quiet: root.item.muted;
         on-active: root.item.active;
@@ -681,6 +695,7 @@ component DialogRow inherits Rectangle {
 
 component ArchiveRow inherits Rectangle {
     in property <string> label;
+    in property <bool> compact;
     callback clicked();
     height: max(66px, 66px * Theme.scale);
     background: touch.has-hover ? Theme.hover : transparent;
@@ -708,7 +723,7 @@ component ArchiveRow inherits Rectangle {
             }
         }
 
-        VerticalLayout {
+        if !root.compact: VerticalLayout {
             alignment: center;
             spacing: 3px;
             Text {
@@ -3997,7 +4012,6 @@ export component AppWindow inherits Window {
     in property <bool> hide-phone: true;
     // The chat list shrunk to pictures.
     in-out property <bool> list-narrow;
-    property <bool> narrow: root.list-narrow && root.chat-open && !root.compact-mode;
     in property <string> chat-title;
     in property <string> chat-initial;
     in property <color> chat-color;
@@ -4088,7 +4102,20 @@ export component AppWindow inherits Window {
     // Wide windows keep the column beside the chat; narrow ones draw it over the chat
     property <length> info-width: min(340px, root.width);
     // (docked only while the chat beside it keeps 480 px: list 341 + chat + 340)
-    property <bool> info-docked: root.width >= 1161px;
+    property <bool> info-docked: root.width >= self.list-pane + 821px;
+    // The chat list's width as the user left it; under 150px it is pictures only.
+    in-out property <length> list-width: 340px;
+    callback save-list-width(length);
+    // Searching needs the whole list, so it opens up while that lasts.
+    property <bool> list-compact: !root.compact-mode && (root.list-width < 150px || (root.list-narrow && root.chat-open))
+        && !search.has-focus && search.text == "";
+    property <length> list-pane: self.list-compact ? 68px
+        : max(240px, min(root.list-width < 150px ? 340px : root.list-width, root.width - 360px));
+    // Below the narrowest full list it snaps to pictures only.
+    function set-list-width(wanted: length) {
+        root.list-narrow = false;
+        root.list-width = wanted < 190px ? 68px : clamp(wanted, 240px, 600px);
+    }
 
     // Context menus
     callback dialog-menu(int, length, length);
@@ -4107,6 +4134,18 @@ export component AppWindow inherits Window {
     // The widest bubble changed (window resized): reaction rows rewrap.
     callback reaction-width(length);
     // Look and hotkeys
+    // Context, key, Ctrl; the name is "-" for a key that means nothing.
+    callback vim-key(string, string, bool) -> VimAction;
+    // Link hints: shown while `hinting`; the key is "" for Esc.
+    in property <bool> hinting;
+    in property <[Hint]> hints;
+    callback hint-key(string);
+    // j / k over a window that scrolls itself (settings, lists): the wheel.
+    callback vim-wheel(length);
+    callback step-folder(int);
+    // No field is being typed in: a chat that opens leaves the keys to vim.
+    in-out property <bool> vim-normal: true;
+    property <bool> vim-help;
     in property <string> text-size-label: @tr("Normal");
     callback cycle-text-size();
     in property <int> interface-scale: 100;
@@ -4241,7 +4280,187 @@ export component AppWindow inherits Window {
         dialog-list.content-y = 0;
     }
     public function focus-composer() {
+        root.vim-normal = false;
         composer.focus();
+    }
+    // After a chat opens: ready to type, unless the keys are driving.
+    public function focus-after-open() {
+        if (root.vim-normal) {
+            keys.focus();
+        } else {
+            composer.focus();
+        }
+    }
+
+    function vim-context() -> string {
+        return root.viewer-open ? "viewer"
+            : root.menu-open || root.send-open || root.proxy-open || root.poll-open || root.export-open || root.confirm-open
+                || root.forward-open || root.contacts-open || root.settings-open || root.drawer-open || root.vim-help ? "overlay"
+            : root.chat-open ? "chat" : "list";
+    }
+    // Closes the topmost thing; false when there is nothing to close.
+    function peel() -> bool {
+        if (root.vim-help) {
+            root.vim-help = false;
+        } else if (root.menu-open) {
+            root.menu-open = false;
+        } else if (root.send-open) {
+            root.send-cancel();
+        } else if (root.viewer-open) {
+            root.viewer-close();
+        } else if (root.proxy-open) {
+            root.proxy-open = false;
+        } else if (root.poll-open) {
+            root.poll-close();
+        } else if (root.export-open) {
+            root.export-cancel();
+        } else if (root.confirm-open) {
+            root.confirm-done(false);
+        } else if (root.forward-open) {
+            root.forward-open = false;
+        } else if (root.contacts-open) {
+            root.contacts-open = false;
+        } else if (root.settings-open && root.settings-page != "main") {
+            root.settings-page = "main";
+        } else if (root.settings-open) {
+            root.settings-open = false;
+        } else if (root.drawer-open) {
+            root.drawer-open = false;
+        } else if (root.bot-menu-open) {
+            root.bot-menu-open = false;
+        } else if (root.select-mode) {
+            root.select-cancel();
+        } else if (root.bar-mode != "") {
+            root.bar-cancel();
+        } else if (root.search-open) {
+            root.close-search();
+        } else if (root.info-open) {
+            root.info-open = false;
+        } else if (root.chat-open) {
+            root.close-chat();
+        } else {
+            return false;
+        }
+        return true;
+    }
+    function zoom-viewer(factor: float) {
+        root.viewer-zoom = clamp(root.viewer-zoom * factor, 1.0, 6.0);
+        if (root.viewer-zoom <= 1.001) {
+            root.viewer-zoom = 1.0;
+        }
+        root.pan-viewer(0px, 0px);
+    }
+    // Moves the zoomed picture, keeping it over the window.
+    function pan-viewer(dx: length, dy: length) {
+        let max-x = max(0px, (root.viewer-image-width * root.viewer-zoom - (root.width - 56px)) / 2);
+        let max-y = max(0px, (root.viewer-image-height * root.viewer-zoom - (root.height - 140px)) / 2);
+        root.viewer-pan-x = clamp(root.viewer-pan-x + dx, -max-x, max-x);
+        root.viewer-pan-y = clamp(root.viewer-pan-y + dy, -max-y, max-y);
+    }
+    // Down is positive.
+    function vim-scroll(dy: length) {
+        if (root.chat-open) {
+            root.smooth-scroll(-dy);
+        } else {
+            let lowest = min(0px, dialog-list.visible-height - dialog-list.content-height);
+            dialog-list.content-y = clamp(dialog-list.content-y - dy, lowest, 0px);
+        }
+    }
+    public function run-vim(a: VimAction) {
+        let n = max(1, a.count);
+        let page-height = root.chat-open ? history.visible-height : dialog-list.visible-height;
+        if (a.name == "help") {
+            root.vim-help = !root.vim-help;
+        } else if (a.name == "back") {
+            root.peel();
+        } else if (a.name == "down" || a.name == "up") {
+            let sign = a.name == "down" ? 1 : -1;
+            if (root.viewer-open) {
+                root.pan-viewer(0px, -sign * n * 80px);
+            } else if (root.vim-context() == "overlay") {
+                root.vim-wheel(-sign * n * 80px);
+            } else {
+                root.vim-scroll(sign * n * 80px);
+            }
+        } else if (a.name == "half-down") {
+            root.vim-scroll(n * page-height / 2);
+        } else if (a.name == "half-up") {
+            root.vim-scroll(-n * page-height / 2);
+        } else if (a.name == "left" || a.name == "right") {
+            let sign = a.name == "left" ? 1 : -1;
+            if (root.viewer-zoom > 1.0) {
+                root.pan-viewer(sign * n * 80px, 0px);
+            } else if (sign > 0 && root.viewer-has-prev) {
+                root.viewer-prev();
+            } else if (sign < 0 && root.viewer-has-next) {
+                root.viewer-next();
+            }
+        } else if (a.name == "zoom-in" || a.name == "zoom-out") {
+            if (root.viewer-open) {
+                root.zoom-viewer(a.name == "zoom-in" ? 1.25 : 0.8);
+            } else {
+                root.zoom-ui(a.name == "zoom-in" ? 60px : -60px);
+            }
+        } else if (a.name == "zoom-reset") {
+            root.zoom-viewer(0);
+        } else if (a.name == "top") {
+            if (root.chat-open) {
+                root.wheel-pending = 0px;
+                root.settle-frames = 0;
+                history.content-y = 0px;
+            } else {
+                dialog-list.content-y = 0px;
+            }
+        } else if (a.name == "bottom") {
+            if (root.chat-open && root.detached) {
+                root.jump-latest();
+            } else if (root.chat-open) {
+                root.scroll-to-bottom();
+            } else {
+                dialog-list.content-y = min(0px, dialog-list.visible-height - dialog-list.content-height);
+            }
+        } else if (a.name == "chat-next" || a.name == "chat-prev") {
+            root.next-chat(a.name == "chat-next");
+        } else if (a.name == "folder-next" || a.name == "folder-prev") {
+            root.step-folder(a.name == "folder-next" ? n : -n);
+        } else if (a.name == "list-narrow" || a.name == "list-wide") {
+            let from = root.list-compact ? (a.name == "list-wide" ? 200px : 68px) : root.list-pane;
+            root.set-list-width(from + (a.name == "list-wide" ? 40px : -60px) * n);
+            root.save-list-width(root.list-width);
+        } else if (a.name == "insert") {
+            if (root.chat-can-post) {
+                root.focus-composer();
+            }
+        } else if (a.name == "find-chat") {
+            search.focus();
+        } else if (a.name == "find-message") {
+            root.open-search();
+        } else if (a.name == "edit-last") {
+            root.edit-last();
+        } else if (a.name == "play") {
+            if (root.viewer-open && root.viewer-video) {
+                root.viewer-toggle-play();
+            } else if (Player.active-id >= 0) {
+                Player.toggle(Player.active-id);
+            }
+        } else if (a.name == "mute") {
+            root.viewer-toggle-mute();
+        } else if (a.name == "save") {
+            root.viewer-save();
+        } else if ((a.name == "seek-back" || a.name == "seek-forward") && Player.active-id >= 0) {
+            let step = (a.name == "seek-back" ? -0.05 : 0.05) * n;
+            Player.seek(Player.active-id, clamp(Player.progress + step, 0.0, 1.0));
+        } else if (a.name == "track-prev") {
+            Player.prev();
+        } else if (a.name == "track-next") {
+            Player.next();
+        } else if (a.name == "volume-up" || a.name == "volume-down") {
+            Player.set-volume(clamp(Player.volume + (a.name == "volume-up" ? 0.1 : -0.1) * n, 0.0, 1.0));
+        } else if (a.name == "repeat") {
+            Player.cycle-repeat();
+        } else if (a.name == "stop") {
+            Player.stop();
+        }
     }
 
     // Rust clears the composer after a send; on failure the text comes back.
@@ -4505,6 +4724,10 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         capture-key-pressed(event) => {
+            if (root.hinting) {
+                root.hint-key(event.text == Key.Escape ? "" : event.text);
+                return accept;
+            }
             // Space pauses a video in the viewer; Left/Right switches media.
             if (event.text == " " && root.viewer-open && root.viewer-video) {
                 root.viewer-toggle-play();
@@ -4554,47 +4777,28 @@ export component AppWindow inherits Window {
             if (event.text != Key.Escape) {
                 return reject;
             }
-            if (root.menu-open) {
-                root.menu-open = false;
-            } else if (root.send-open) {
-                root.send-cancel();
-            } else if (root.viewer-open && root.viewer-video && event.text == " ") {
-                root.viewer-toggle-play();
-            } else if (root.viewer-open) {
-                root.viewer-close();
-            } else if (root.proxy-open) {
-                root.proxy-open = false;
-            } else if (root.poll-open) {
-                root.poll-close();
-            } else if (root.export-open) {
-                root.export-cancel();
-            } else if (root.confirm-open) {
-                root.confirm-done(false);
-            } else if (root.forward-open) {
-                root.forward-open = false;
-            } else if (root.contacts-open) {
-                root.contacts-open = false;
-            } else if (root.settings-open && root.settings-page != "main") {
-                root.settings-page = "main";
-            } else if (root.settings-open) {
-                root.settings-open = false;
-            } else if (root.drawer-open) {
-                root.drawer-open = false;
-            } else if (root.bot-menu-open) {
-                root.bot-menu-open = false;
-            } else if (root.select-mode) {
-                root.select-cancel();
-            } else if (root.bar-mode != "") {
-                root.bar-cancel();
-            } else if (root.search-open) {
-                root.close-search();
-            } else if (root.info-open) {
-                root.info-open = false;
-            } else if (root.chat-open) {
-                root.close-chat();
-            } else {
+            // Esc in a text field leaves it first, as in vim.
+            if (root.stage == "ready" && root.vim-context() == "chat" && composer.has-focus && !root.bot-menu-open) {
+                root.vim-normal = true;
+                keys.focus();
+                return accept;
+            }
+            if (search.has-focus && search.text == "") {
+                keys.focus();
+                return accept;
+            }
+            root.peel() ? accept : reject
+        }
+        // Keys no text field wanted: vim's normal mode.
+        key-pressed(event) => {
+            if (root.stage != "ready" || event.modifiers.alt || event.modifiers.meta) {
                 return reject;
             }
+            let action = root.vim-key(root.vim-context(), event.text, event.modifiers.control);
+            if (action.name == "-") {
+                return reject;
+            }
+            root.run-vim(action);
             accept
         }
 
@@ -4691,44 +4895,13 @@ export component AppWindow inherits Window {
         Rectangle {
             visible: !root.compact-mode || !root.chat-open;
             horizontal-stretch: root.compact-mode ? 1 : 0;
-            min-width: root.compact-mode ? 0px : root.narrow ? 76px : 340px;
-            max-width: root.compact-mode ? 100000px : root.narrow ? 76px : 340px;
+            min-width: root.compact-mode ? 0px : root.list-pane;
+            max-width: root.compact-mode ? 100000px : root.list-pane;
             background: Theme.raised;
             clip: true;
-            // Dragged left it narrows, dragged right it opens.
-            if !root.compact-mode && root.chat-open: TouchArea {
-                x: parent.width - self.width;
-                width: 6px;
-                z: 2;
-                mouse-cursor: ew-resize;
-                moved => {
-                    if (self.pressed) {
-                        if (!root.narrow && self.mouse-x - self.pressed-x < -60px) {
-                            root.list-narrow = true;
-                        } else if (root.narrow && self.mouse-x - self.pressed-x > 40px) {
-                            root.list-narrow = false;
-                        }
-                    }
-                }
-            }
             VerticalLayout {
-                if root.narrow: Rectangle {
-                    height: 52px;
-                    widen := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.list-narrow = false;
-                        }
-                    }
-                    StrokeIcon {
-                        stroke-width: 2px;
-                        tint: widen.has-hover ? Theme.accent : Theme.dim;
-                        commands: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM14.500 14.500 20 20";
-                    }
-                }
                 HorizontalLayout {
-                    visible: !root.narrow;
-                    height: root.narrow ? 0px : 52px;
+                    height: 52px;
                     padding-left: 10px;
                     padding-right: 10px;
                     spacing: 8px;
@@ -4762,7 +4935,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     // "↑ 0.3.1": opens "О программе" with the update.
-                    if !root.show-archive && root.update-version != "": VerticalLayout {
+                    if !root.list-compact && !root.show-archive && root.update-version != "": VerticalLayout {
                         alignment: center;
                         Rectangle {
                             width: update-label.preferred-width + 16px;
@@ -4814,6 +4987,8 @@ export component AppWindow inherits Window {
                         Rectangle {
                             height: 34px;
                             border-radius: 17px;
+                            // Kept while narrow (`o` focuses it), only unseen.
+                            opacity: root.list-compact ? 0 : 1;
                             background: Theme.input;
                             border-width: 1px;
                             border-color: search.has-focus ? Theme.accent : transparent;
@@ -4841,7 +5016,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if !root.online: Rectangle {
+                if !root.online && !root.list-compact: Rectangle {
                     background: #4a3a17;
                     height: 26px;
                     Text {
@@ -4850,7 +5025,7 @@ export component AppWindow inherits Window {
                         font-size: 12px;
                     }
                 }
-                if !root.narrow && !root.folders-side && root.folder-tabs.length > 1 && !root.show-archive && search.text == "": FolderTabs {
+                if !root.list-compact && !root.folders-side && root.folder-tabs.length > 1 && !root.show-archive && search.text == "": FolderTabs {
                     tabs: root.folder-tabs;
                     pick(index) => {
                         root.pick-folder(index);
@@ -4859,8 +5034,9 @@ export component AppWindow inherits Window {
                         root.folder-menu(index, x, y);
                     }
                 }
-                if !root.narrow && root.archived-count > 0 && !root.show-archive && root.folder-all && search.text == "": ArchiveRow {
+                if !root.list-compact && root.archived-count > 0 && !root.show-archive && root.folder-all && search.text == "": ArchiveRow {
                     label: root.archived-label;
+                    compact: root.list-compact;
                     clicked => {
                         root.toggle-archive();
                     }
@@ -4873,7 +5049,7 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     for item[index] in root.dialogs: DialogRow {
                         item: item;
-                        narrow: root.narrow;
+                        compact: root.list-compact;
                         init => {
                             if (!item.has-photo) {
                                 root.want-avatar(index);
@@ -4917,7 +5093,7 @@ export component AppWindow inherits Window {
                     }
                     for item[index] in root.dialogs: DialogRow {
                         item: item;
-                        narrow: root.narrow;
+                        compact: root.list-compact;
                         init => {
                             if (!item.has-photo) {
                                 root.want-avatar(index);
@@ -4946,7 +5122,7 @@ export component AppWindow inherits Window {
                     }
                     for item[index] in root.found-chats: DialogRow {
                         item: item;
-                        narrow: root.narrow;
+                        compact: root.list-compact;
                         init => {
                             if (!item.has-photo) {
                                 root.want-found-avatar(index, true);
@@ -4969,7 +5145,7 @@ export component AppWindow inherits Window {
                     }
                     for item[index] in root.found-messages: DialogRow {
                         item: item;
-                        narrow: root.narrow;
+                        compact: root.list-compact;
                         init => {
                             if (!item.has-photo) {
                                 root.want-found-avatar(index, false);
@@ -4989,6 +5165,21 @@ export component AppWindow inherits Window {
                     }
                     }
                 }
+                }
+            }
+            // Dragging the right edge resizes the list.
+            TouchArea {
+                x: parent.width - self.width;
+                width: 6px;
+                height: parent.height;
+                mouse-cursor: ew-resize;
+                moved => {
+                    root.set-list-width(self.absolute-position.x + self.mouse-x);
+                }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up) {
+                        root.save-list-width(root.list-width);
+                    }
                 }
             }
         }
@@ -6202,6 +6393,11 @@ export component AppWindow inherits Window {
                                     height: parent.height;
                                     content-height: max(self.height, composer.preferred-height);
                                     composer := TextInput {
+                                        changed has-focus => {
+                                            if (self.has-focus) {
+                                                root.vim-normal = false;
+                                            }
+                                        }
                                         width: composer-scroll.width;
                                         height: max(composer-scroll.height, self.preferred-height);
                                         single-line: false;
@@ -8162,6 +8358,63 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    // ---- Vim keys: the `?` card and the `:` line
+    if root.vim-help: Rectangle {
+        background: #000000a0;
+        TouchArea {
+            clicked => {
+                root.vim-help = false;
+            }
+        }
+        Rectangle {
+            width: min(560px, parent.width - 24px);
+            height: min(help-text.preferred-height + 32px, parent.height - 24px);
+            background: Theme.menu;
+            border-radius: 12px;
+            clip: true;
+            help-text := Text {
+                x: 16px;
+                y: 16px;
+                width: parent.width - 32px;
+                wrap: word-wrap;
+                color: Theme.text;
+                font-size: 14px * Theme.scale;
+                text: "f — " + @tr("click anything: type its label")
+                    + "\nF — " + @tr("the same with the right button (menu)")
+                    + "\nj k  d u  gg G — " + @tr("scroll")
+                    + "\nJ K — " + @tr("previous / next chat")
+                    + "\nH L — " + @tr("back / forward")
+                    + "\ngt gT — " + @tr("next / previous folder")
+                    + "\ni  Esc — " + @tr("type a message / leave the field")
+                    + "\no — " + @tr("find a chat")
+                    + "\n/ — " + @tr("search in the chat")
+                    + "\ne — " + @tr("edit the last message")
+                    + "\nzi zo z0 — " + @tr("zoom")
+                    + "\n< > — " + @tr("width of the chat list")
+                    + "\nSpace  h l  [ ] — " + @tr("play, seek, previous / next track")
+                    + "\n+ -  R  x — " + @tr("volume, repeat, stop")
+                    + "\n" + @tr("Viewer") + ": h j k l  + - 0  m  s"
+                    + "\nq — " + @tr("close") + "   ? — " + @tr("this help");
+            }
+        }
+    }
+    for hint in root.hints: Rectangle {
+        x: max(0px, min(hint.x, root.width - self.width));
+        y: max(0px, min(hint.y, root.height - self.height));
+        width: hint-text.preferred-width + 8px;
+        height: hint-text.preferred-height + 2px;
+        background: #ffd76e;
+        border-color: #c38a22;
+        border-width: 1px;
+        border-radius: 3px;
+        hint-text := Text {
+            text: hint.label;
+            color: #302505;
+            font-size: 13px;
+            font-weight: 700;
         }
     }
 

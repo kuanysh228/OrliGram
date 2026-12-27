@@ -2418,3 +2418,24 @@ msgstr "назад / вперед"
 
 msgid "width of the chat list"
 msgstr "ширина списку чатів"
+
+msgid "Preview links before opening"
+msgstr "Попередній перегляд посилань перед відкриттям"
+
+msgid "The address and a preview from Telegram first; the site does not see you yet."
+msgstr "Спочатку адреса й перегляд від Telegram; сайт вас ще не бачить."
+
+msgid "Loading the preview…"
+msgstr "Завантаження перегляду…"
+
+msgid "In the browser the site sees your IP address."
+msgstr "У браузері сайт побачить вашу IP-адресу."
+
+msgid "Read via Telegram"
+msgstr "Читати через Telegram"
+
+msgid "Open in browser"
+msgstr "Відкрити в браузері"
+
+msgid "Copy link"
+msgstr "Копіювати посилання"

@@ -49,6 +49,7 @@ mod single;
 mod tray;
 mod typing;
 mod update;
+mod web;
 #[cfg(test)]
 mod layout_shot;
 mod video;

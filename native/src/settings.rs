@@ -99,6 +99,9 @@ pub struct Settings {
     /// An open chat shrinks the chat list to avatars.
     #[serde(rename = "collapseList")]
     pub collapse_list: bool,
+    /// A link is shown, with Telegram's preview of it, before it opens.
+    #[serde(rename = "linkPreview")]
+    pub link_preview: bool,
     /// The own phone number stays masked (screenshots, screen sharing).
     #[serde(rename = "hidePhone")]
     pub hide_phone: bool,
@@ -132,6 +135,7 @@ impl Default for Settings {
             folders_side: true,
             interface_scale: 100,
             collapse_list: true,
+            link_preview: true,
             hide_phone: true,
             list_width: 340.0,
         }
@@ -180,6 +184,7 @@ impl Settings {
             "compactMode" => &mut self.compact_mode,
             "foldersSide" => &mut self.folders_side,
             "collapseList" => &mut self.collapse_list,
+            "linkPreview" => &mut self.link_preview,
             "hidePhone" => &mut self.hide_phone,
             _ => return None,
         })
@@ -203,6 +208,7 @@ impl Settings {
             ("compactMode", tr!("Compact mode"), tr!("Single-column layout: shows either the chat list or the open chat. Good for small screens and handhelds.")),
             ("foldersSide", tr!("Folders on the left"), tr!("A column of icons instead of tabs above the chat list.")),
             ("collapseList", tr!("Narrow chat list"), tr!("Opening a chat shrinks the list to pictures. Drag its edge to change.")),
+            ("linkPreview", tr!("Preview links before opening"), tr!("The address and a preview from Telegram first; the site does not see you yet.")),
             ("hidePhone", tr!("Hide my phone number"), tr!("Masked in the interface until you press the eye.")),
         ];
         rows.into_iter()
@@ -223,7 +229,7 @@ impl Settings {
 fn group(key: &str) -> &'static str {
     match key {
         "muteAll" => "notifications",
-        "gpuRender" | "autostart" | "lightTheme" | "autoUpdate" | "compactMode" | "foldersSide" | "collapseList" | "hidePhone" => "general",
+        "gpuRender" | "autostart" | "lightTheme" | "autoUpdate" | "compactMode" | "foldersSide" | "collapseList" | "linkPreview" | "hidePhone" => "general",
         _ => "data",
     }
 }

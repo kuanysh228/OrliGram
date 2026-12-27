@@ -22,3 +22,4 @@ pub mod timing;
 pub mod update;
 pub mod updates;
 pub mod vault;
+pub mod web;

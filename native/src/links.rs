@@ -22,6 +22,7 @@ pub struct Link {
 pub fn wire(ui: &crate::AppWindow) {
     ui.on_open_link(|target| open(target.as_str()));
     ui.on_open_reply(crate::replies::open);
+    crate::web::wire(ui);
 }
 
 /// The kinds of entities drawn as links.
@@ -214,6 +215,12 @@ pub fn confirm_url(url: &str) {
 
 /// A click on a link.
 fn open(target: &str) {
+    // With the preview on, every web address is shown first.
+    let address = target.strip_prefix("oxi-hidden:").unwrap_or(target);
+    if wants_preview(address) {
+        crate::web::ask(address);
+        return;
+    }
     if let Some(url) = target.strip_prefix("oxi-hidden:") {
         let shown = url.to_owned();
         let url = url.to_owned();
@@ -238,6 +245,14 @@ fn open(target: &str) {
     } else {
         open_url(target);
     }
+}
+
+/// A site outside Telegram, and "Preview links before opening" is on.
+fn wants_preview(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("http://") || lower.starts_with("https://"))
+        && telegram_username(url).is_none()
+        && with_app(|app| app.settings.link_preview).unwrap_or(false)
 }
 
 /// t.me/name and tg://resolve?domain=name open the chat in Oxigram; other

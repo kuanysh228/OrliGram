@@ -451,6 +451,8 @@ fn reset_window(window: &AppWindow, folder: PathBuf) {
     window.set_error(SharedString::new());
     window.set_me_name(SharedString::new());
     window.set_me_phone(SharedString::new());
+    window.set_web_open(false);
+    window.set_reader_open(false);
     window.set_me_username(SharedString::new());
     window.set_me_has_photo(false);
     window.set_history_loading(false);

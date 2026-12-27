@@ -303,6 +303,15 @@ export struct VimAction {
 }
 
 // A link-hint label (see src/hints.rs).
+export struct ReaderBlock {
+    kind: string,
+    text: string,
+    rich: styled-text,
+    linked: bool,
+    image: image,
+    has-image: bool,
+}
+
 export struct Hint {
     x: length,
     y: length,
@@ -3909,6 +3918,30 @@ component SettingsPanel inherits Rectangle {
     }
 }
 
+// A button of a dialog: a line of its own, the main one filled.
+component WideButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    callback clicked();
+    height: 36px;
+    border-radius: 8px;
+    background: root.primary ? (touch.has-hover ? Theme.accent.darker(10%) : Theme.accent) : touch.has-hover ? Theme.active : Theme.hover;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    Text {
+        text: root.label;
+        color: root.primary ? Theme.accent-text : Theme.text;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 export component AppWindow inherits Window {
     in property <string> window-title: "Oxigram";
     // Sign-in: where the code went, resending it, the QR code
@@ -4110,7 +4143,16 @@ export component AppWindow inherits Window {
     property <bool> list-compact: !root.compact-mode && (root.list-width < 150px || (root.list-narrow && root.chat-open))
         && !search.has-focus && search.text == "";
     property <length> list-pane: self.list-compact ? 68px
-        : max(240px, min(root.list-width < 150px ? 340px : root.list-width, root.width - 360px));
+        : max(240px, min(root.list-width < 150px ? 340px : root.list-width, root.window-width - 360px));
+    // The window's width, copied: reading it directly in the list's width
+    // would make the window's own layout depend on itself.
+    property <length> window-width: 1100px;
+    init => {
+        root.window-width = root.width;
+    }
+    changed width => {
+        root.window-width = root.width;
+    }
     // Below the narrowest full list it snaps to pictures only.
     function set-list-width(wanted: length) {
         root.list-narrow = false;
@@ -4294,7 +4336,7 @@ export component AppWindow inherits Window {
 
     function vim-context() -> string {
         return root.viewer-open ? "viewer"
-            : root.menu-open || root.send-open || root.proxy-open || root.poll-open || root.export-open || root.confirm-open
+            : root.web-open || root.reader-open || root.menu-open || root.send-open || root.proxy-open || root.poll-open || root.export-open || root.confirm-open
                 || root.forward-open || root.contacts-open || root.settings-open || root.drawer-open || root.vim-help ? "overlay"
             : root.chat-open ? "chat" : "list";
     }
@@ -4304,6 +4346,10 @@ export component AppWindow inherits Window {
             root.vim-help = false;
         } else if (root.menu-open) {
             root.menu-open = false;
+        } else if (root.web-open) {
+            root.web-open = false;
+        } else if (root.reader-open) {
+            root.reader-open = false;
         } else if (root.send-open) {
             root.send-cancel();
         } else if (root.viewer-open) {
@@ -4676,6 +4722,22 @@ export component AppWindow inherits Window {
     callback file-click(int);
     // Links in message text
     callback open-link(string);
+    // The window before a link opens, and the Instant View reader.
+    in-out property <bool> web-open;
+    in property <string> web-url;
+    in property <string> web-site;
+    in property <string> web-title;
+    in property <string> web-text;
+    in property <image> web-image;
+    in property <bool> web-has-image;
+    in property <bool> web-loading;
+    in property <bool> web-can-read;
+    callback web-browser();
+    callback web-read();
+    in-out property <bool> reader-open;
+    in property <string> reader-url;
+    in property <[ReaderBlock]> reader-blocks;
+    property <length> reader-column: min(root.width - 32px, 680px * Theme.scale);
     // The quote of a reply: jump to the answered message
     callback open-reply(int);
     // Inline buttons under messages
@@ -4894,9 +4956,8 @@ export component AppWindow inherits Window {
         // ---- Left pane: search and chats
         Rectangle {
             visible: !root.compact-mode || !root.chat-open;
-            horizontal-stretch: root.compact-mode ? 1 : 0;
-            min-width: root.compact-mode ? 0px : root.list-pane;
-            max-width: root.compact-mode ? 100000px : root.list-pane;
+            width: !root.compact-mode ? root.list-pane
+                : root.window-width - (root.folders-side && root.folder-tabs.length > 1 ? max(72px, 72px * Theme.scale) : 0px);
             background: Theme.raised;
             clip: true;
             VerticalLayout {
@@ -7616,6 +7677,160 @@ export component AppWindow inherits Window {
     }
 
     // ---- Confirmation
+    // ---- Instant View: the article as Telegram sends it
+    if root.reader-open: Rectangle {
+        width: root.width;
+        height: root.height;
+        background: Theme.raised;
+        // Nothing below may be clicked or scrolled.
+        TouchArea {
+            scroll-event(event) => {
+                accept
+            }
+        }
+        VerticalLayout {
+            HorizontalLayout {
+                height: 52px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    WideButton {
+                        width: 100px;
+                        label: @tr("Close");
+                        clicked => {
+                            root.reader-open = false;
+                        }
+                    }
+                }
+                Text {
+                    text: root.reader-url;
+                    color: Theme.dim;
+                    font-size: 13px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Flickable {
+                content-height: article.preferred-height;
+                article := VerticalLayout {
+                    y: 0;
+                    width: root.width;
+                    padding-left: (root.width - root.reader-column) / 2;
+                    padding-right: self.padding-left;
+                    padding-top: 8px;
+                    padding-bottom: 32px;
+                    spacing: 12px;
+                    alignment: start;
+                    for block in root.reader-blocks: VerticalLayout {
+                        if block.kind == "divider": Rectangle {
+                            height: 1px;
+                            background: Theme.hover;
+                        }
+                        if block.has-image: Image {
+                            source: block.image;
+                            width: root.reader-column;
+                            height: self.width * block.image.height / max(1, block.image.width);
+                        }
+                        if block.text != "" && !block.linked: Text {
+                            text: block.text;
+                            wrap: word-wrap;
+                            color: block.kind == "note" ? Theme.dim : Theme.text;
+                            font-size: (block.kind == "title" ? 24px : block.kind == "header" ? 19px : block.kind == "note" || block.kind == "code" ? 13px : 16px) * Theme.scale;
+                            font-weight: block.kind == "title" || block.kind == "header" ? 700 : 400;
+                            font-italic: block.kind == "quote";
+                        }
+                        if block.text != "" && block.linked: StyledText {
+                            text: block.rich;
+                            default-color: block.kind == "note" ? Theme.dim : Theme.text;
+                            default-font-size: (block.kind == "title" ? 24px : block.kind == "header" ? 19px : block.kind == "note" ? 13px : 16px) * Theme.scale;
+                            link-color: Theme.accent;
+                            link-clicked(link) => {
+                                root.open-link(link);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.web-open: Modal {
+        width: root.width;
+        height: root.height;
+        title: @tr("Open the link?");
+        close => {
+            root.web-open = false;
+        }
+        Text {
+            width: min(420px, root.width - 32px) - 44px;
+            text: root.web-url;
+            color: Theme.accent;
+            wrap: word-wrap;
+        }
+        if root.web-loading: Text {
+            text: @tr("Loading the preview…");
+            color: Theme.dim;
+        }
+        if root.web-site != "" || root.web-title != "" || root.web-text != "": VerticalLayout {
+            spacing: 4px;
+            if root.web-site != "": Text {
+                text: root.web-site;
+                color: Theme.dim;
+                font-size: 12px;
+                overflow: elide;
+            }
+            if root.web-title != "": Text {
+                width: min(420px, root.width - 32px) - 44px;
+                text: root.web-title;
+                color: Theme.text;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.web-text != "": Text {
+                width: min(420px, root.width - 32px) - 44px;
+                text: root.web-text;
+                color: Theme.text;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        if root.web-has-image: Image {
+            source: root.web-image;
+            height: 160px;
+            image-fit: contain;
+        }
+        Text {
+            text: @tr("In the browser the site sees your IP address.");
+            color: Theme.dim;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if root.web-can-read: WideButton {
+            label: @tr("Read via Telegram");
+            primary: true;
+            clicked => {
+                root.web-read();
+            }
+        }
+        WideButton {
+            label: @tr("Open in browser");
+            primary: !root.web-can-read;
+            clicked => {
+                root.web-browser();
+            }
+        }
+        WideButton {
+            label: @tr("Copy link");
+            clicked => {
+                root.copy-text(root.web-url);
+                root.web-open = false;
+            }
+        }
+    }
+
     if root.confirm-open: Modal {
         width: root.width;
         height: root.height;

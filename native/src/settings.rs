@@ -200,16 +200,16 @@ impl Settings {
             ("loadStickers", tr!("Load stickers"), tr!("Without this, stickers are not downloaded and show as a text placeholder.")),
             ("customEmoji", tr!("Custom emoji in reactions"), tr!("The pictures of such reactions; click to add the same one. Without this, a single ✨ with the total count. Works together with reactions.")),
             ("prefetchChats", tr!("Preload top chats"), tr!("The top ten chats open at once, without waiting for the network.")),
-            ("gpuRender", tr!("GPU rendering"), tr!("Smoother scrolling and colour emoji, but the OpenGL driver adds about 75 MB of RAM. Applies after a restart.")),
             ("muteAll", tr!("Turn off all notifications"), tr!("System notifications about new messages are not shown.")),
-            ("autostart", tr!("Start with the system"), tr!("Oxigram starts when you sign in to the system and waits in the tray; the window does not open.")),
+            ("hidePhone", tr!("Hide my phone number"), tr!("Masked in the interface until you press the eye.")),
+            ("linkPreview", tr!("Preview links before opening"), tr!("The address and a preview from Telegram first; the site does not see you yet.")),
             ("lightTheme", tr!("Light theme"), tr!("A light look instead of the dark one.")),
-            ("autoUpdate", tr!("Check for updates automatically"), tr!("Once a day, one request to GitHub, through the proxy if one is set.")),
             ("compactMode", tr!("Compact mode"), tr!("Single-column layout: shows either the chat list or the open chat. Good for small screens and handhelds.")),
             ("foldersSide", tr!("Folders on the left"), tr!("A column of icons instead of tabs above the chat list.")),
             ("collapseList", tr!("Narrow chat list"), tr!("Opening a chat shrinks the list to pictures. Drag its edge to change.")),
-            ("linkPreview", tr!("Preview links before opening"), tr!("The address and a preview from Telegram first; the site does not see you yet.")),
-            ("hidePhone", tr!("Hide my phone number"), tr!("Masked in the interface until you press the eye.")),
+            ("autostart", tr!("Start with the system"), tr!("OrliGram starts when you sign in to the system and waits in the tray; the window does not open.")),
+            ("autoUpdate", tr!("Check for updates automatically"), tr!("Once a day, one request to GitHub, through the proxy if one is set.")),
+            ("gpuRender", tr!("GPU rendering"), tr!("Smoother scrolling and colour emoji, but the OpenGL driver adds about 75 MB of RAM. Applies after a restart.")),
         ];
         rows.into_iter()
             .map(|(key, title, note)| SaverOption {
@@ -229,7 +229,8 @@ impl Settings {
 fn group(key: &str) -> &'static str {
     match key {
         "muteAll" => "notifications",
-        "gpuRender" | "autostart" | "lightTheme" | "autoUpdate" | "compactMode" | "foldersSide" | "collapseList" | "linkPreview" | "hidePhone" => "general",
+        "gpuRender" | "autostart" | "lightTheme" | "autoUpdate" | "compactMode" | "foldersSide" | "collapseList" => "general",
+        "linkPreview" | "hidePhone" => "privacy",
         _ => "data",
     }
 }

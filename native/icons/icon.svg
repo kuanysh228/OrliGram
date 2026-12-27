@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="bg" x2=".8" y2="1"><stop stop-color="#243149"/><stop offset="1" stop-color="#090e19"/></linearGradient>
+<linearGradient id="wing" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#f4f7ff"/><stop offset="1" stop-color="#89a9ef"/></linearGradient>
+<linearGradient id="ring"><stop stop-color="#56d4f5"/><stop offset=".55" stop-color="#4387ff"/><stop offset="1" stop-color="#7546ff"/></linearGradient>
+<linearGradient id="fold" x2=".4" y2="1"><stop stop-color="#9ab7fa"/><stop offset="1" stop-color="#365bc0"/></linearGradient>
+</defs>
+<rect x="32" y="32" width="448" height="448" rx="112" fill="url(#bg)"/>
+<path d="M 170 280 C 92 332 79 370 135 365 C 232 358 402 266 410 226 C 415 201 385 191 349 190" fill="none" stroke="url(#ring)" stroke-width="17" stroke-linecap="round" opacity=".85"/>
+<path d="M 132 243 L 358 163 Q 368 159 364 172 L 307 357 Q 304 365 296 359 L 221 298 L 199 335 L 193 274 L 132 252 Q 122 248 132 243Z" fill="url(#wing)"/>
+<path d="M193 274 L349 178 L221 298 L199 335Z" fill="url(#fold)"/>
+<path d="M199 335 L221 298 L240 314Z" fill="#28438d"/>
+<path d="M 135 305 C 91 341 91 369 139 365 C 238 358 402 266 410 226" fill="none" stroke="url(#ring)" stroke-width="17" stroke-linecap="round"/>
+<path d="M390 120 Q394 140 410 144 Q394 148 390 164 Q386 148 370 144 Q386 140 390 120Z" fill="url(#wing)"/>
+</svg>

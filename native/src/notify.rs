@@ -96,7 +96,7 @@ fn present(title: &str, body: &str, avatar: Option<&std::path::Path>) {
     #[cfg(not(windows))]
     {
         let mut n = notify_rust::Notification::new();
-        n.appname("Oxigram").summary(title).body(body);
+        n.appname("OrliGram").summary(title).body(body);
         // Linux shows a file path as the notification's icon.
         #[cfg(all(unix, not(target_os = "macos")))]
         if let Some(path) = avatar {
@@ -178,7 +178,7 @@ mod win_identity {
             {
                 return;
             }
-            let _ = RegSetValueExW(key, w!("DisplayName"), None, REG_SZ, Some(&wide("Oxigram")));
+            let _ = RegSetValueExW(key, w!("DisplayName"), None, REG_SZ, Some(&wide("OrliGram")));
             if let Some(icon) = icon_file() {
                 let _ = RegSetValueExW(key, w!("IconUri"), None, REG_SZ, Some(&wide(&icon.to_string_lossy())));
             }

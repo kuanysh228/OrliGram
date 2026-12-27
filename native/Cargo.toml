@@ -1,13 +1,13 @@
 [package]
 name = "oxigram-native"
-version = "0.5.1"
-description = "Oxigram with a native window: no WebView"
-authors = ["Timon2306"]
+version = "1.0.0"
+description = "OrliGram with a native window: no WebView"
+authors = ["Timon2306", "kuanysh228"]
 license = "MIT"
 edition = "2024"
 
 [[bin]]
-name = "oxigram-native"
+name = "orligram"
 path = "src/main.rs"
 
 [dependencies]
@@ -120,11 +120,11 @@ tauri-winres = "0.3"
 # Installers: `cargo install cargo-packager --locked`, then, from native/,
 # `cargo packager --release` (formats are picked per OS below).
 [package.metadata.packager]
-product-name = "Oxigram"
+product-name = "OrliGram"
 identifier = "app.oxigram.desktop"
-description = "Oxigram, a fast Telegram client with a native window"
-long-description = "Oxigram is a Telegram client with a native window instead of a WebView."
-authors = ["Timon2306"]
+description = "OrliGram, a fast Telegram client with a native window"
+long-description = "OrliGram is a Telegram client with a native window instead of a WebView."
+authors = ["Timon2306", "kuanysh228"]
 license-file = "../LICENSE"
 category = "SocialNetworking"
 out-dir = "../target/packager"

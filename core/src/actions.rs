@@ -3,6 +3,7 @@
 
 use grammers_client::message::InputReactions;
 use grammers_client::tl;
+use grammers_client::tl::{Deserializable, Serializable};
 use grammers_session::types::{PeerKind, PeerRef};
 
 use crate::chats::{self, resolve_peer, with_db};
@@ -473,82 +474,153 @@ async fn send_and_cache(
     Ok(row)
 }
 
-/// A saved animation or an installed sticker available to the composer.
+/// A saved animation or a sticker available to the composer.
+#[derive(Clone)]
 pub struct ComposerMedia {
     pub id: i64,
     pub label: String,
     raw: tl::types::Document,
 }
 
-pub async fn composer_media(tg: &Telegram, stickers: bool) -> Result<Vec<ComposerMedia>, UiError> {
+impl ComposerMedia {
+    fn new(document: tl::enums::Document) -> Option<Self> {
+        let tl::enums::Document::Document(raw) = document else { return None };
+        let label = raw
+            .attributes
+            .iter()
+            .find_map(|attribute| match attribute {
+                tl::enums::DocumentAttribute::Sticker(sticker) => Some(sticker.alt.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        Some(Self { id: raw.id, label, raw })
+    }
+
+    /// For keeping a pinned item on disk.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        tl::enums::Document::Document(self.raw.clone()).to_bytes()
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        Self::new(tl::enums::Document::from_bytes(bytes).ok()?)
+    }
+}
+
+/// An installed sticker pack; its stickers are asked for separately.
+#[derive(Clone)]
+pub struct StickerPack {
+    pub id: i64,
+    pub access_hash: i64,
+    pub title: String,
+    pub count: usize,
+}
+
+#[derive(Default)]
+pub struct Stickers {
+    pub favourite: Vec<ComposerMedia>,
+    pub recent: Vec<ComposerMedia>,
+    pub packs: Vec<StickerPack>,
+}
+
+fn media_list(documents: Vec<tl::enums::Document>) -> Vec<ComposerMedia> {
+    let mut seen = std::collections::HashSet::new();
+    documents
+        .into_iter()
+        .filter_map(ComposerMedia::new)
+        .filter(|media| seen.insert(media.id))
+        .collect()
+}
+
+/// Recent and favourite stickers and every installed pack.
+pub async fn sticker_library(tg: &Telegram) -> Result<Stickers, UiError> {
     let handles = tg.handles().await?;
     let client = &handles.client;
-    let documents = if stickers {
-        let mut documents = match client
-            .invoke(&tl::functions::messages::GetRecentStickers { attached: false, hash: 0 })
-            .await?
-        {
-            tl::enums::messages::RecentStickers::Stickers(recent) => recent.stickers,
-            _ => Vec::new(),
-        };
-        if documents.len() < 24
-            && let tl::enums::messages::AllStickers::Stickers(installed) =
-                client.invoke(&tl::functions::messages::GetAllStickers { hash: 0 }).await?
-        {
-            for tl::enums::StickerSet::Set(pack) in installed.sets.into_iter().take(3) {
-                let request = tl::functions::messages::GetStickerSet {
-                    stickerset: tl::types::InputStickerSetId {
-                        id: pack.id,
-                        access_hash: pack.access_hash,
-                    }
-                    .into(),
-                    hash: 0,
-                };
-                if let Ok(tl::enums::messages::StickerSet::Set(result)) = client.invoke(&request).await {
-                    documents.extend(result.documents);
-                }
-            }
-        }
-        documents
-    } else {
-        match client
-            .invoke(&tl::functions::messages::GetSavedGifs { hash: 0 })
-            .await?
-        {
-            tl::enums::messages::SavedGifs::Gifs(saved) => saved.gifs,
-            _ => Vec::new(),
-        }
+    let mut out = Stickers::default();
+    if let tl::enums::messages::RecentStickers::Stickers(recent) = client
+        .invoke(&tl::functions::messages::GetRecentStickers { attached: false, hash: 0 })
+        .await?
+    {
+        out.recent = media_list(recent.stickers);
+    }
+    if let tl::enums::messages::FavedStickers::Stickers(faved) =
+        client.invoke(&tl::functions::messages::GetFavedStickers { hash: 0 }).await?
+    {
+        out.favourite = media_list(faved.stickers);
+    }
+    if let tl::enums::messages::AllStickers::Stickers(installed) =
+        client.invoke(&tl::functions::messages::GetAllStickers { hash: 0 }).await?
+    {
+        out.packs = installed
+            .sets
+            .into_iter()
+            .map(|tl::enums::StickerSet::Set(set)| StickerPack {
+                id: set.id,
+                access_hash: set.access_hash,
+                title: set.title,
+                count: set.count.max(0) as usize,
+            })
+            .collect();
+    }
+    Ok(out)
+}
+
+async fn set_documents(
+    handles: &crate::tg::Handles,
+    set: tl::enums::InputStickerSet,
+) -> Result<Vec<ComposerMedia>, UiError> {
+    let request = tl::functions::messages::GetStickerSet { stickerset: set, hash: 0 };
+    match handles.client.invoke(&request).await? {
+        tl::enums::messages::StickerSet::Set(set) => Ok(media_list(set.documents)),
+        tl::enums::messages::StickerSet::NotModified => Ok(Vec::new()),
+    }
+}
+
+/// The stickers of one installed pack.
+pub async fn sticker_pack(tg: &Telegram, pack: &StickerPack) -> Result<Vec<ComposerMedia>, UiError> {
+    let handles = tg.handles().await?;
+    let set = tl::types::InputStickerSetId { id: pack.id, access_hash: pack.access_hash };
+    set_documents(&handles, set.into()).await
+}
+
+/// Every saved GIF.
+pub async fn saved_gifs(tg: &Telegram) -> Result<Vec<ComposerMedia>, UiError> {
+    let handles = tg.handles().await?;
+    match handles.client.invoke(&tl::functions::messages::GetSavedGifs { hash: 0 }).await? {
+        tl::enums::messages::SavedGifs::Gifs(saved) => Ok(media_list(saved.gifs)),
+        tl::enums::messages::SavedGifs::NotModified => Ok(Vec::new()),
+    }
+}
+
+/// The same document with a current file reference: a pinned item's goes
+/// stale after a while. A sticker is found in its pack, a GIF among the saved.
+async fn refreshed(tg: &Telegram, media: &ComposerMedia) -> Option<ComposerMedia> {
+    let set = media.raw.attributes.iter().find_map(|attribute| match attribute {
+        tl::enums::DocumentAttribute::Sticker(sticker) => Some(sticker.stickerset.clone()),
+        _ => None,
+    });
+    let found = match set {
+        Some(set) => set_documents(&tg.handles().await.ok()?, set).await.ok()?,
+        None => saved_gifs(tg).await.ok()?,
     };
-    let mut seen = std::collections::HashSet::new();
-    Ok(documents
-        .into_iter()
-        .filter_map(|document| {
-            let tl::enums::Document::Document(raw) = document else { return None };
-            if !seen.insert(raw.id) {
-                return None;
-            }
-            let label = raw
-                .attributes
-                .iter()
-                .find_map(|attribute| match attribute {
-                    tl::enums::DocumentAttribute::Sticker(sticker) => Some(sticker.alt.clone()),
-                    _ => None,
-                })
-                .unwrap_or_default();
-            Some(ComposerMedia { id: raw.id, label, raw })
-        })
-        .take(72)
-        .collect())
+    found.into_iter().find(|m| m.id == media.id)
 }
 
 pub async fn composer_thumbnail(tg: &Telegram, media: &ComposerMedia) -> Result<String, UiError> {
     let handles = tg.handles().await?;
-    let source = crate::media::custom_emoji(&media.raw)
-        .ok_or_else(|| UiError::new("MEDIA_EMPTY", "the picture is not available"))?;
+    let missing = || UiError::new("MEDIA_EMPTY", "the picture is not available");
+    let source = crate::media::custom_emoji(&media.raw).ok_or_else(missing)?;
     let path = tg.cache_dir.join("picker").join(format!("{}.{}", media.id, source.ext));
     if !path.is_file() {
-        let _permit = tg.downloads.acquire().await.map_err(UiError::internal)?;
-        if !path.is_file() {
+        let first = {
+            let _permit = tg.downloads.acquire().await.map_err(UiError::internal)?;
+            if path.is_file() { Ok(()) } else { crate::media::fetch(&handles.client, &source, &path).await }
+        };
+        if let Err(err) = first {
+            if !err.code.starts_with("FILE_REFERENCE") {
+                return Err(err);
+            }
+            let fresh = refreshed(tg, media).await.ok_or_else(missing)?;
+            let source = crate::media::custom_emoji(&fresh.raw).ok_or_else(missing)?;
             crate::media::fetch(&handles.client, &source, &path).await?;
         }
     }
@@ -563,23 +635,28 @@ pub async fn send_picker_media(
 ) -> Result<MessageRow, UiError> {
     let handles = tg.handles().await?;
     let peer = resolve_peer(&handles, peer_id).await?;
-    let document = tl::types::InputMediaDocument {
-        spoiler: false,
-        id: tl::types::InputDocument {
-            id: media.id,
-            access_hash: media.raw.access_hash,
-            file_reference: media.raw.file_reference.clone(),
-        }
-        .into(),
-        video_cover: None,
-        video_timestamp: None,
-        ttl_seconds: None,
-        query: None,
+    let message = |media: &ComposerMedia| {
+        grammers_client::message::InputMessage::new().reply_to(reply_to).media(tl::types::InputMediaDocument {
+            spoiler: false,
+            id: tl::types::InputDocument {
+                id: media.id,
+                access_hash: media.raw.access_hash,
+                file_reference: media.raw.file_reference.clone(),
+            }
+            .into(),
+            video_cover: None,
+            video_timestamp: None,
+            ttl_seconds: None,
+            query: None,
+        })
     };
-    let message = grammers_client::message::InputMessage::new()
-        .reply_to(reply_to)
-        .media(document);
-    send_and_cache(&handles, peer_id, peer, message).await
+    match send_and_cache(&handles, peer_id, peer, message(media)).await {
+        Err(err) if err.code.starts_with("FILE_REFERENCE") => {
+            let Some(fresh) = refreshed(tg, media).await else { return Err(err) };
+            send_and_cache(&handles, peer_id, peer, message(&fresh)).await
+        }
+        result => result,
+    }
 }
 
 /// Uploads `bytes` to Telegram, reporting progress under `token`.

@@ -528,7 +528,7 @@ fn main() {
             let unread: i32 = with_app(|app| app.unread_total()).unwrap_or(0);
             let count = if unread > 0 { format!(" ({unread})") } else { String::new() };
             ui.set_window_title(
-                format!("Oxigram{count} — {}", tr!("{} MB of RAM", info.bytes / (1024 * 1024))).into(),
+                format!("OrliGram{count} — {}", tr!("{} MB of RAM", info.bytes / (1024 * 1024))).into(),
             );
         }
         if ui.get_stage() == "ready" {
@@ -810,7 +810,7 @@ fn wire_main(ui: &AppWindow) {
             }
             app.refresh_dialogs();
         });
-        picker::reset();
+        picker::close();
         tg().ui.set_active_chat(None);
     });
     ui.on_toggle_mute(|| {
@@ -1261,7 +1261,7 @@ fn open_chat_internal(peer: i64, target: Option<i32>, record_history: bool) {
     }) else {
         return;
     };
-    picker::reset();
+    picker::chat_changed();
     pinned::load(peer);
     reactions::load_allowed(peer, generation);
     profile::chat_changed();

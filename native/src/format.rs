@@ -265,7 +265,7 @@ pub fn error(err: &UiError) -> String {
         "CHAT_WRITE_FORBIDDEN" => tr!("You can't write in this chat."),
         "USER_IS_BLOCKED" => tr!("The user has blocked you."),
         "WRONG_STAGE" => tr!("This sign-in step is no longer valid. Start signing in again."),
-        "ALREADY_RUNNING" => tr!("Oxigram is already running with this account. Close the other window (and the tray icon)."),
+        "ALREADY_RUNNING" => tr!("OrliGram is already running with this account. Close the other window (and the tray icon)."),
         _ => return format!("{} ({})", err.message, err.code),
     }
 }

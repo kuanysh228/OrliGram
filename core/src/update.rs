@@ -20,7 +20,7 @@ use tokio_rustls::rustls::pki_types::ServerName;
 use crate::error::UiError;
 use crate::proxy::ProxyConfig;
 
-const LATEST: &str = "https://api.github.com/repos/Timon2306/oxigram/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/kuanysh228/OrliGram/releases/latest";
 const SUMS: &str = "SHA256SUMS.txt";
 const TIMEOUT: Duration = Duration::from_secs(20);
 /// GitHub sends assets through one or two redirects.
@@ -125,20 +125,20 @@ fn pick_asset<'a>(names: impl Iterator<Item = &'a str>, prefix: &str, suffix: &s
 pub fn platform() -> Option<(&'static str, &'static str)> {
     if cfg!(target_os = "windows") {
         let prefix = if cfg!(target_arch = "x86_64") {
-            "oxigram-windows-x64-"
+            "orligram-windows-x64-"
         } else if cfg!(target_arch = "x86") {
-            "oxigram-windows-x86-"
+            "orligram-windows-x86-"
         } else if cfg!(target_arch = "aarch64") {
-            "oxigram-windows-arm64-"
+            "orligram-windows-arm64-"
         } else {
             return None;
         };
         Some((prefix, "-setup.exe"))
     } else if cfg!(target_os = "macos") {
-        Some((if cfg!(target_arch = "aarch64") { "oxigram-macos-apple-silicon-" } else { "oxigram-macos-intel-" }, ".dmg"))
+        Some((if cfg!(target_arch = "aarch64") { "orligram-macos-apple-silicon-" } else { "orligram-macos-intel-" }, ".dmg"))
     } else if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {
         let appimage = std::env::var_os("APPIMAGE").is_some();
-        Some(("oxigram-linux-x64-", if appimage { ".AppImage" } else { ".deb" }))
+        Some(("orligram-linux-x64-", if appimage { ".AppImage" } else { ".deb" }))
     } else {
         None
     }
@@ -282,7 +282,7 @@ async fn open(proxy: &ProxyConfig, url: &str) -> Result<(Box<dyn Stream>, Option
         let name = ServerName::try_from(host.clone()).map_err(|e| UiError::new("UPDATE_FAILED", e.to_string()))?;
         let mut tls = TlsConnector::from(crate::proxy_ws::tls_config()).connect(name, tcp).await?;
         let request = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Oxigram/{}\r\nAccept: application/vnd.github+json, application/octet-stream, */*\r\nConnection: close\r\n\r\n",
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: OrliGram/{}\r\nAccept: application/vnd.github+json, application/octet-stream, */*\r\nConnection: close\r\n\r\n",
             env!("CARGO_PKG_VERSION")
         );
         tls.write_all(request.as_bytes()).await?;
@@ -446,12 +446,12 @@ mod tests {
             draft: false,
             prerelease: false,
             assets: vec![
-                RawAsset { name: "oxigram-windows-x86-0.3.1-setup.exe".into(), browser_download_url: "https://a/x86".into(), size: 1 },
-                RawAsset { name: "oxigram-windows-x64-0.3.1-setup.exe".into(), browser_download_url: "https://a/x64".into(), size: 2 },
+                RawAsset { name: "orligram-windows-x86-0.3.1-setup.exe".into(), browser_download_url: "https://a/x86".into(), size: 1 },
+                RawAsset { name: "orligram-windows-x64-0.3.1-setup.exe".into(), browser_download_url: "https://a/x64".into(), size: 2 },
                 RawAsset { name: "SHA256SUMS.txt".into(), browser_download_url: "https://a/sums".into(), size: 3 },
             ],
         };
-        let release = release_from(raw, Some(("oxigram-windows-x64-", "-setup.exe")), "0.3.0").unwrap();
+        let release = release_from(raw, Some(("orligram-windows-x64-", "-setup.exe")), "0.3.0").unwrap();
         assert_eq!(release.version, "0.3.1");
         assert_eq!(release.level, "patch");
         assert_eq!(release.asset.unwrap().url, "https://a/x64");

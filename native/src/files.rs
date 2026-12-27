@@ -111,7 +111,7 @@ pub(crate) fn safe_name(name: &str) -> String {
 
 /// Downloads/Oxigram.
 fn default_dir() -> Option<PathBuf> {
-    dirs::download_dir().map(|dir| dir.join("Oxigram"))
+    dirs::download_dir().map(|dir| dir.join("OrliGram"))
 }
 
 fn row_of(id: i32) -> Option<MessageRow> {

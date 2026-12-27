@@ -1,4 +1,4 @@
-// Oxigram's native window. All state lives in Rust (src/main.rs); this file
+// OrliGram's native window. All state lives in Rust (src/main.rs); this file
 // only lays it out. Sizes and colors follow the dark theme of the WebView
 // build (src/app.css, views/DialogList.svelte, views/Chat.svelte).
 
@@ -216,7 +216,18 @@ export struct PickerItem {
 }
 
 export struct PickerRow {
+    // A section's title takes a row of its own
+    title: string,
     items: [PickerItem],
+}
+
+// A section of the panel in its strip: pinned, recent, a pack, a category
+export struct PickerSection {
+    title: string,
+    sign: string,
+    image: image,
+    ready: bool,
+    row: int,
 }
 
 export struct MessageItem {
@@ -256,7 +267,7 @@ export struct MessageItem {
     multiline: bool,
     // Own text message: "Изменить" in its menu
     can-edit: bool,
-    // The post in Telegram, for what Oxigram cannot draw (`media` says what)
+    // The post in Telegram, for what OrliGram cannot draw (`media` says what)
     media-link: string,
     // Inline buttons (bots, channels)
     buttons: [ButtonRow],
@@ -2269,7 +2280,7 @@ component LoginCard inherits Rectangle {
                     padding: 24px;
                     spacing: 14px;
                     Text {
-                        text: root.stage == "keys" ? @tr("Telegram API keys") : root.stage == "phone" ? @tr("Sign in to Telegram") : root.stage == "code" ? @tr("Confirmation code") : root.stage == "password" ? @tr("Cloud password") : root.stage == "locked" ? @tr("Oxigram is locked") : root.stage == "qr" ? @tr("Sign in with a QR code") : "Oxigram";
+                        text: root.stage == "keys" ? @tr("Telegram API keys") : root.stage == "phone" ? @tr("Sign in to Telegram") : root.stage == "code" ? @tr("Confirmation code") : root.stage == "password" ? @tr("Cloud password") : root.stage == "locked" ? @tr("OrliGram is locked") : root.stage == "qr" ? @tr("Sign in with a QR code") : "OrliGram";
                         color: Theme.text;
                         font-size: 18px;
                         font-weight: 600;
@@ -2298,7 +2309,7 @@ component LoginCard inherits Rectangle {
                     if root.stage == "keys": VerticalLayout {
                         spacing: 14px;
                         Text {
-                            text: @tr("Oxigram works only with your own keys. Get an api_id and api_hash at my.telegram.org → API development tools.");
+                            text: @tr("OrliGram works only with your own keys. Get an api_id and api_hash at my.telegram.org → API development tools.");
                             color: Theme.dim;
                             wrap: word-wrap;
                             width: root.text-width;
@@ -3302,7 +3313,7 @@ component SettingsPanel inherits Rectangle {
                         if (root.page == "main") {
                             root.close();
                         } else {
-                            root.page = "main";
+                            root.page = root.page == "passcode" ? "privacy" : "main";
                         }
                     }
                 }
@@ -3316,7 +3327,7 @@ component SettingsPanel inherits Rectangle {
             }
 
             Text {
-                text: root.page == "notifications" ? @tr("Notifications") : root.page == "data" ? @tr("Data and Storage") : root.page == "general" ? @tr("General") : root.page == "about" ? @tr("About") : root.page == "passcode" ? @tr("Passcode") : @tr("Settings");
+                text: root.page == "notifications" ? @tr("Notifications") : root.page == "data" ? @tr("Data and Storage") : root.page == "general" ? @tr("General") : root.page == "about" ? @tr("About") : root.page == "privacy" ? @tr("Privacy") : root.page == "passcode" ? @tr("Passcode") : @tr("Settings");
                 color: Theme.text;
                 font-size: 18px;
                 font-weight: 600;
@@ -3429,6 +3440,15 @@ component SettingsPanel inherits Rectangle {
                 }
 
                 SettingsRow {
+                    label: @tr("Privacy");
+                    tint: #3fb27f;
+                    icon: "M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6z";
+                    clicked => {
+                        root.page = "privacy";
+                    }
+                }
+
+                SettingsRow {
                     label: @tr("Data and Storage");
                     value: root.cache-text;
                     tint: #4cb05e;
@@ -3448,34 +3468,12 @@ component SettingsPanel inherits Rectangle {
                 }
 
                 SettingsRow {
-                    label: @tr("Proxy");
-                    value: root.proxy-summary;
-                    tint: #3d8fd9;
-                    icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9M12 3C9.5 5.5 8.2 8.5 8.2 12s1.3 6.5 3.8 9";
-                    clicked => {
-                        root.open-proxy();
-                    }
-                }
-
-                SettingsRow {
                     label: @tr("About");
                     value: root.version;
                     tint: #8e6bd8;
                     icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5";
                     clicked => {
                         root.page = "about";
-                    }
-                }
-            }
-
-            if root.page == "main": SettingsCard {
-                SettingsRow {
-                    label: @tr("Passcode");
-                    value: root.passcode-on ? @tr("On") : @tr("Off");
-                    tint: #3fb27f;
-                    icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2";
-                    clicked => {
-                        root.page = "passcode";
                     }
                 }
             }
@@ -3487,7 +3485,7 @@ component SettingsPanel inherits Rectangle {
                     spacing: 10px;
                     Text {
                         text: root.passcode-on
-                            ? @tr("Oxigram data on this computer is encrypted. It can't be read without the code; when locked, Oxigram disconnects from Telegram.")
+                            ? @tr("OrliGram data on this computer is encrypted. It can't be read without the code; when locked, OrliGram disconnects from Telegram.")
                             : @tr("The passcode encrypts the session, API keys and chat cache on this computer (Argon2id and ChaCha20-Poly1305). The code is stored only by you: a forgotten code can't be recovered.");
                         color: Theme.dim;
                         font-size: 13px;
@@ -3705,13 +3703,35 @@ component SettingsPanel inherits Rectangle {
             }
 
             // ---- Toggle pages: the options of this group
-            if root.page == "notifications" || root.page == "data" || root.page == "general": SettingsCard {
+            if root.page == "notifications" || root.page == "data" || root.page == "general" || root.page == "privacy": SettingsCard {
                 for option in root.options: ToggleRow {
                     visible: option.group == root.page;
                     height: option.group == root.page ? self.preferred-height : 0;
                     option: option;
                     toggle(key) => {
                         root.toggle(key);
+                    }
+                }
+            }
+
+            if root.page == "privacy": SettingsCard {
+                SettingsRow {
+                    label: @tr("Passcode");
+                    value: root.passcode-on ? @tr("On") : @tr("Off");
+                    tint: #3fb27f;
+                    icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2";
+                    clicked => {
+                        root.page = "passcode";
+                    }
+                }
+
+                SettingsRow {
+                    label: @tr("Proxy");
+                    value: root.proxy-summary;
+                    tint: #3d8fd9;
+                    icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9M12 3C9.5 5.5 8.2 8.5 8.2 12s1.3 6.5 3.8 9";
+                    clicked => {
+                        root.open-proxy();
                     }
                 }
             }
@@ -3776,7 +3796,7 @@ component SettingsPanel inherits Rectangle {
                     padding: 12px;
                     spacing: 8px;
                     Text {
-                        text: "Oxigram " + root.version;
+                        text: "OrliGram " + root.version;
                         color: Theme.text;
                         font-size: 16px;
                         font-weight: 600;
@@ -3799,47 +3819,25 @@ component SettingsPanel inherits Rectangle {
                     }
 
                     Text {
-                        text: "github.com/Timon2306/oxigram";
+                        text: "github.com/kuanysh228/OrliGram";
                         color: Theme.accent;
                         font-size: 14px;
                         height: 20px;
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
-                                root.open-url("https://github.com/Timon2306/oxigram");
+                                root.open-url("https://github.com/kuanysh228/OrliGram");
                             }
                         }
                     }
 
-                    Rectangle {
-                        height: 22px;
-                        about-bug-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.open-url("https://github.com/Timon2306/oxigram/issues");
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-                            VerticalLayout {
-                                alignment: center;
-                                StrokeIcon {
-                                    size: 15px;
-                                    stroke-width: 1.7px;
-                                    tint: about-bug-touch.has-hover ? Theme.accent : Theme.dim;
-                                    commands: "M8 7l2-2M16 7l-2-2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 10v9M3 10h3M3 14h3M4 18l2-1M21 10h-3M21 14h-3M20 18l-2-1";
-                                }
-                            }
-                            Text {
-                                text: @tr("Found a bug?");
-                                color: about-bug-touch.has-hover ? Theme.accent : Theme.dim;
-                                font-size: 13px;
-                                vertical-alignment: center;
-                            }
-                        }
+                    Text {
+                        text: @tr("kuanysh228's build of Oxigram by Timon2306.");
+                        color: Theme.dim;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                        height: 40px;
                     }
-
 
                     // Updates: the check, then "Обновить" and "Что нового".
                     Rectangle {
@@ -3894,10 +3892,11 @@ component SettingsPanel inherits Rectangle {
                     }
 
                     Text {
-                        text: @tr("MIT license © Timon2306");
+                        text: @tr("MIT license © Timon2306, © kuanysh228");
                         color: Theme.dim;
                         font-size: 14px;
-                        height: 20px;
+                        wrap: word-wrap;
+                        height: 40px;
                     }
 
                     Text {
@@ -3942,8 +3941,245 @@ component WideButton inherits Rectangle {
     }
 }
 
+// Emoji, stickers and GIFs: a popup over the button or a column on the right.
+component PickerPanel inherits Rectangle {
+    in property <string> tab;
+    in property <[PickerRow]> rows;
+    in property <[PickerSection]> sections;
+    in property <string> note;
+    in property <int> selected;
+    in property <int> selected-row;
+    in property <int> serial;
+    in property <bool> docked;
+    out property <bool> hovered: over.has-hover;
+    callback load(string);
+    callback pick(int);
+    callback pin(int);
+    callback thumb(int);
+    callback close();
+
+    property <int> columns: root.tab == "emoji" ? 8 : root.tab == "stickers" ? 5 : 3;
+    property <length> row-height: root.tab == "emoji" ? 40px : root.tab == "stickers" ? 66px : 100px;
+    property <length> cell: (self.width - 16px) / root.columns;
+
+    function show-row(row: int) {
+        list.content-y = max(min(0px, list.visible-height - list.content-height), -row * root.row-height);
+    }
+    // The keyboard's cell is kept on screen.
+    changed serial => {
+        let top = root.selected-row * root.row-height;
+        if (top < -list.content-y) {
+            list.content-y = -top;
+        } else if (top + root.row-height > -list.content-y + list.visible-height) {
+            list.content-y = list.visible-height - top - root.row-height;
+        }
+    }
+
+    background: Theme.raised;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: root.docked ? 0px : 12px;
+    drop-shadow-blur: root.docked ? 0px : 24px;
+    drop-shadow-color: #00000080;
+    clip: true;
+
+    over := TouchArea {
+        // Nothing below gets the clicks or the wheel.
+        scroll-event(event) => {
+            accept
+        }
+        VerticalLayout {
+            padding-top: 6px;
+            padding-bottom: 4px;
+            spacing: 4px;
+            HorizontalLayout {
+                height: 32px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 4px;
+                for entry in [
+                    { key: "emoji", label: @tr("Emoji") },
+                    { key: "stickers", label: @tr("Stickers") },
+                    { key: "gifs", label: @tr("GIFs") },
+                ]: Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 8px;
+                    background: root.tab == entry.key ? Theme.active : tab-touch.has-hover ? Theme.hover : transparent;
+                    tab-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            list.content-y = 0px;
+                            root.load(entry.key);
+                        }
+                    }
+                    Text {
+                        text: entry.label;
+                        color: root.tab == entry.key ? Theme.active-text : Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.docked: Rectangle {
+                    width: 32px;
+                    border-radius: 16px;
+                    background: shut.has-hover ? Theme.hover : transparent;
+                    shut := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.close();
+                        }
+                    }
+                    StrokeIcon {
+                        size: 16px;
+                        stroke-width: 2px;
+                        commands: "M6 6l12 12M18 6L6 18";
+                    }
+                }
+            }
+
+            // The sections, with arrows to page through them.
+            Rectangle {
+                height: 38px;
+                for side in [ 1, -1 ]: Rectangle {
+                    x: side == 1 ? 2px : root.width - 26px;
+                    width: 24px;
+                    height: 38px;
+                    border-radius: 6px;
+                    background: arrow.has-hover ? Theme.hover : transparent;
+                    arrow := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            strip.content-x = max(min(0px, strip.width - strip.content-width), min(0px, strip.content-x + side * (strip.width - 36px)));
+                        }
+                    }
+                    Text {
+                        text: side == 1 ? "‹" : "›";
+                        color: Theme.dim;
+                        font-size: 20px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                strip := Flickable {
+                    x: 28px;
+                    width: root.width - 56px;
+                    content-width: max(self.width, root.sections.length * 38px);
+                    for section[index] in root.sections: Rectangle {
+                        x: index * 38px;
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 8px;
+                        background: jump.has-hover ? Theme.hover : transparent;
+                        jump := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.show-row(section.row);
+                            }
+                        }
+                        if section.ready: Image {
+                            width: 28px;
+                            height: 28px;
+                            image-fit: contain;
+                            source: section.image;
+                        }
+                        if !section.ready: Text {
+                            text: section.sign;
+                            color: Theme.text;
+                            font-size: 18px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                list := ListView {
+                    width: parent.width;
+                    height: parent.height;
+                    for p-row in root.rows: Rectangle {
+                        height: root.row-height;
+                        if p-row.title != "": Text {
+                            x: 12px;
+                            y: parent.height - self.preferred-height - 6px;
+                            width: parent.width - 24px;
+                            text: p-row.title;
+                            color: Theme.dim;
+                            font-size: 13px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        for p-item[column] in p-row.items: Rectangle {
+                            x: 8px + column * root.cell;
+                            width: root.cell;
+                            height: root.row-height;
+                            border-radius: 8px;
+                            background: p-item.index == root.selected ? Theme.active : item-touch.has-hover ? Theme.hover : transparent;
+                            // Rows are reused while scrolling: ask again then.
+                            property <int> wanted: p-item.remote && !p-item.ready ? p-item.index : -1;
+                            init => {
+                                if (self.wanted >= 0) {
+                                    root.thumb(self.wanted);
+                                }
+                            }
+                            changed wanted => {
+                                if (self.wanted >= 0) {
+                                    root.thumb(self.wanted);
+                                }
+                            }
+                            item-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.pick(p-item.index);
+                                }
+                                pointer-event(event) => {
+                                    if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                                        root.pin(p-item.index);
+                                    }
+                                }
+                            }
+                            if p-item.remote && p-item.ready: Image {
+                                width: parent.width - 6px;
+                                height: parent.height - 6px;
+                                image-fit: contain;
+                                source: p-item.image;
+                            }
+                            if !p-item.ready: Text {
+                                text: p-item.label;
+                                font-size: p-item.remote ? 18px : 25px;
+                                color: Theme.text;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                if root.note != "": Text {
+                    text: root.note;
+                    color: Theme.dim;
+                    font-size: 13.5px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                height: 16px;
+                text: @tr("Right click pins · arrows and Enter pick");
+                color: Theme.dim;
+                font-size: 11px;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
-    in property <string> window-title: "Oxigram";
+    in property <string> window-title: "OrliGram";
     // Sign-in: where the code went, resending it, the QR code
     in property <string> code-hint;
     in property <string> resend-text;
@@ -4283,6 +4519,36 @@ export component AppWindow inherits Window {
     callback picker-pick(int);
     callback picker-append(string, string);
     callback picker-thumb(int);
+    in-out property <bool> picker-docked;
+    in property <[PickerSection]> picker-sections;
+    in property <int> picker-selected: -1;
+    in property <int> picker-selected-row;
+    in-out property <int> picker-serial;
+    callback picker-pin(int);
+    callback picker-key(string) -> bool;
+    property <bool> picker-button-hover;
+    property <bool> picker-panel-hover;
+    property <length> picker-width: min(350px, root.window-width);
+    // The column takes room from the chat while the window has it.
+    property <length> picker-space: root.picker-open && root.picker-docked && root.chat-open && root.chat-can-post
+        && root.window-width >= root.list-pane + 690px ? root.picker-width : 0px;
+    in-out property <string> emoji-waiting;
+    public function append-emoji(emoji: string) {
+        root.emoji-waiting += emoji;
+    }
+    // The popup of a hover goes when the pointer has left both.
+    Timer {
+        running: root.picker-open && !root.picker-docked && !root.picker-button-hover && !root.picker-panel-hover;
+        interval: 450ms;
+        triggered => {
+            root.picker-open = false;
+        }
+    }
+    changed info-open => {
+        if (root.info-open && root.picker-docked) {
+            root.picker-open = false;
+        }
+    }
 
     // A short note at the bottom ("Текст скопирован")
     in property <string> toast;
@@ -4354,6 +4620,8 @@ export component AppWindow inherits Window {
             root.send-cancel();
         } else if (root.viewer-open) {
             root.viewer-close();
+        } else if (root.picker-open) {
+            root.picker-open = false;
         } else if (root.proxy-open) {
             root.proxy-open = false;
         } else if (root.poll-open) {
@@ -4367,7 +4635,7 @@ export component AppWindow inherits Window {
         } else if (root.contacts-open) {
             root.contacts-open = false;
         } else if (root.settings-open && root.settings-page != "main") {
-            root.settings-page = "main";
+            root.settings-page = root.settings-page == "passcode" ? "privacy" : "main";
         } else if (root.settings-open) {
             root.settings-open = false;
         } else if (root.drawer-open) {
@@ -4789,6 +5057,17 @@ export component AppWindow inherits Window {
             if (root.hinting) {
                 root.hint-key(event.text == Key.Escape ? "" : event.text);
                 return accept;
+            }
+            // Arrows and Enter go over the open panel while nothing is typed.
+            if (root.picker-open && root.chat-open && root.stage == "ready" && root.vim-context() == "chat"
+                && !search.has-focus && (!composer.has-focus || composer.text == "")
+                && !event.modifiers.control && !event.modifiers.alt) {
+                let direction = event.text == Key.LeftArrow ? "left" : event.text == Key.RightArrow ? "right"
+                    : event.text == Key.UpArrow ? "up" : event.text == Key.DownArrow ? "down"
+                    : event.text == Key.Return ? "enter" : "";
+                if (direction != "" && root.picker-key(direction)) {
+                    return accept;
+                }
             }
             // Space pauses a video in the viewer; Left/Right switches media.
             if (event.text == " " && root.viewer-open && root.viewer-video) {
@@ -5286,7 +5565,7 @@ export component AppWindow inherits Window {
                 // Pinned to the left edge: with a width of its own and no x,
                 // Slint would centre it in the pane.
                 x: 0;
-                width: parent.width - (root.info-open && root.info-docked ? root.info-width : 0px);
+                width: parent.width - (root.info-open && root.info-docked ? root.info-width : 0px) - root.picker-space;
                 Rectangle {
                     height: 52px;
                     background: Theme.raised;
@@ -6124,157 +6403,6 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Emoji, stickers & saved GIFs picker above the composer.
-                if root.chat-can-post && root.picker-open: Rectangle {
-                    height: 230px;
-                    background: Theme.raised;
-                    property <length> picker-side: max(12px, (self.width - Theme.column) / 2 + 16px);
-                    Rectangle {
-                        y: 0;
-                        height: 1px;
-                        background: Theme.border;
-                    }
-                    VerticalLayout {
-                        x: parent.picker-side;
-                        y: 6px;
-                        width: parent.width - 2 * parent.picker-side;
-                        height: parent.height - 12px;
-                        spacing: 6px;
-                        HorizontalLayout {
-                            height: 30px;
-                            spacing: 6px;
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                border-radius: 8px;
-                                background: root.picker-tab == "emoji" ? Theme.active : picker-tab-emoji-touch.has-hover ? Theme.hover : transparent;
-                                picker-tab-emoji-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.picker-load("emoji");
-                                    }
-                                }
-                                Text {
-                                    text: @tr("Emoji");
-                                    color: root.picker-tab == "emoji" ? Theme.active-text : Theme.text;
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                border-radius: 8px;
-                                background: root.picker-tab == "stickers" ? Theme.active : picker-tab-stickers-touch.has-hover ? Theme.hover : transparent;
-                                picker-tab-stickers-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.picker-load("stickers");
-                                    }
-                                }
-                                Text {
-                                    text: @tr("Stickers");
-                                    color: root.picker-tab == "stickers" ? Theme.active-text : Theme.text;
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                border-radius: 8px;
-                                background: root.picker-tab == "gifs" ? Theme.active : picker-tab-gifs-touch.has-hover ? Theme.hover : transparent;
-                                picker-tab-gifs-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.picker-load("gifs");
-                                    }
-                                }
-                                Text {
-                                    text: @tr("GIFs");
-                                    color: root.picker-tab == "gifs" ? Theme.active-text : Theme.text;
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            Rectangle {
-                                width: 30px;
-                                border-radius: 15px;
-                                background: picker-close-touch.has-hover ? Theme.hover : transparent;
-                                picker-close-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.picker-open = false;
-                                    }
-                                }
-                                StrokeIcon {
-                                    size: 16px;
-                                    stroke-width: 2px;
-                                    commands: "M6 6l12 12M18 6L6 18";
-                                }
-                            }
-                        }
-                        Rectangle {
-                            vertical-stretch: 1;
-                            if root.picker-note != "": Text {
-                                text: root.picker-note;
-                                color: Theme.dim;
-                                font-size: 13.5px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            ScrollView {
-                                width: parent.width;
-                                height: parent.height;
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    for p-row in root.picker-rows: HorizontalLayout {
-                                        spacing: 6px;
-                                        for p-item in p-row.items: Rectangle {
-                                            horizontal-stretch: 1;
-                                            height: 52px;
-                                            border-radius: 8px;
-                                            background: p-item-touch.has-hover ? Theme.hover : Theme.input;
-                                            p-item-touch := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    if (p-item.remote) {
-                                                        root.picker-pick(p-item.index);
-                                                    } else {
-                                                        root.picker-append(composer.text, p-item.label);
-                                                    }
-                                                }
-                                            }
-                                            if p-item.remote: Image {
-                                                width: 44px;
-                                                height: 44px;
-                                                image-fit: contain;
-                                                source: p-item.image;
-                                                visible: p-item.ready;
-                                                init => {
-                                                    if (!p-item.requested) {
-                                                        root.picker-thumb(p-item.index);
-                                                    }
-                                                }
-                                            }
-                                            if !p-item.ready: Text {
-                                                text: p-item.label;
-                                                font-size: p-item.remote ? 13px : 24px;
-                                                color: Theme.text;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // Composer: Enter sends, Shift+Enter starts a new line.
                 Rectangle {
                     background: Theme.raised;
@@ -6454,6 +6582,13 @@ export component AppWindow inherits Window {
                                     height: parent.height;
                                     content-height: max(self.height, composer.preferred-height);
                                     composer := TextInput {
+                                        property <string> waiting: root.emoji-waiting;
+                                        changed waiting => {
+                                            if (self.waiting != "") {
+                                                root.picker-append(self.text, self.waiting);
+                                                root.emoji-waiting = "";
+                                            }
+                                        }
                                         changed has-focus => {
                                             if (self.has-focus) {
                                                 root.vim-normal = false;
@@ -6537,13 +6672,26 @@ export component AppWindow inherits Window {
                                 background: root.picker-open || emoji-btn-touch.has-hover ? Theme.hover : transparent;
                                 emoji-btn-touch := TouchArea {
                                     mouse-cursor: pointer;
+                                    changed has-hover => {
+                                        root.picker-button-hover = self.has-hover;
+                                    }
                                     clicked => {
-                                        if (root.picker-open) {
+                                        if (root.picker-open && root.picker-docked) {
                                             root.picker-open = false;
                                         } else {
                                             root.bot-menu-open = false;
+                                            root.info-open = false;
+                                            root.picker-docked = true;
                                             root.picker-load(root.picker-tab);
                                         }
+                                    }
+                                }
+                                Timer {
+                                    running: emoji-btn-touch.has-hover && !root.picker-open;
+                                    interval: 250ms;
+                                    triggered => {
+                                        root.picker-docked = false;
+                                        root.picker-load(root.picker-tab);
                                     }
                                 }
                                 StrokeIcon {
@@ -6581,6 +6729,39 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                }
+            }
+
+            if root.chat-open && root.chat-can-post && root.picker-open: PickerPanel {
+                x: parent.width - self.width - (root.picker-docked ? 0px : 8px);
+                y: root.picker-docked ? 0px : parent.height - self.height - 62px;
+                width: root.picker-docked ? root.picker-width : min(360px, parent.width - 16px);
+                height: root.picker-docked ? parent.height : min(430px, parent.height - 70px);
+                docked: root.picker-docked;
+                tab: root.picker-tab;
+                rows: root.picker-rows;
+                sections: root.picker-sections;
+                note: root.picker-note;
+                selected: root.picker-selected;
+                selected-row: root.picker-selected-row;
+                serial: root.picker-serial;
+                changed hovered => {
+                    root.picker-panel-hover = self.hovered;
+                }
+                load(tab) => {
+                    root.picker-load(tab);
+                }
+                pick(index) => {
+                    root.picker-pick(index);
+                }
+                pin(index) => {
+                    root.picker-pin(index);
+                }
+                thumb(index) => {
+                    root.picker-thumb(index);
+                }
+                close => {
+                    root.picker-open = false;
                 }
             }
 
@@ -6995,47 +7176,11 @@ export component AppWindow inherits Window {
                 padding-right: 14px;
                 height: 40px;
                 Text {
-                    text: "Oxigram " + root.version;
+                    text: "OrliGram " + root.version;
                     color: Theme.dim;
                     font-size: 12px;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: drawer-bug-row.preferred-width + 12px;
-                        height: 26px;
-                        border-radius: 6px;
-                        background: drawer-bug-touch.has-hover ? Theme.hover : transparent;
-                        drawer-bug-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.drawer-open = false;
-                                root.open-link("https://github.com/Timon2306/oxigram/issues");
-                            }
-                        }
-                        drawer-bug-row := HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            spacing: 5px;
-                            VerticalLayout {
-                                alignment: center;
-                                StrokeIcon {
-                                    size: 13px;
-                                    stroke-width: 1.7px;
-                                    tint: drawer-bug-touch.has-hover ? Theme.accent : Theme.dim;
-                                    commands: "M8 7l2-2M16 7l-2-2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 10v9M3 10h3M3 14h3M4 18l2-1M21 10h-3M21 14h-3M20 18l-2-1";
-                                }
-                            }
-                            Text {
-                                text: @tr("Found a bug?");
-                                color: drawer-bug-touch.has-hover ? Theme.accent : Theme.dim;
-                                font-size: 12px;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -7828,6 +7973,10 @@ export component AppWindow inherits Window {
                 root.copy-text(root.web-url);
                 root.web-open = false;
             }
+        }
+        // Wrapped text is measured a little short here: room for the last button.
+        Rectangle {
+            height: 12px;
         }
     }
 

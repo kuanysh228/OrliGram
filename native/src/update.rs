@@ -198,7 +198,7 @@ fn hand_over(path: &Path) {
     #[cfg(target_os = "macos")]
     {
         if open_file(path) {
-            status(&tr!("Drag Oxigram to Applications, then restart"));
+            status(&tr!("Drag OrliGram to Applications, then restart"));
         } else {
             status(&tr!("Image downloaded: {}", path.display()));
         }

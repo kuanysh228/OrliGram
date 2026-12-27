@@ -114,7 +114,7 @@ mod imp {
             let _ = std::fs::create_dir_all(dir);
         }
         let text = format!(
-            "[Desktop Entry]\nType=Application\nName=Oxigram\nExec={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+            "[Desktop Entry]\nType=Application\nName=OrliGram\nExec={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
             command(exe)
         );
         let _ = std::fs::write(path, text);

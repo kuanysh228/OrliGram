@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use oxigram_core::update::{self, Release};
 use oxigram_core::tr;
 
-use crate::{AppWindow, format, run, tg, ui, with_app};
+use crate::{AppWindow, format, tg, ui, with_app};
 
 /// At most one automatic check per day.
 const EVERY: i64 = 24 * 60 * 60;
@@ -72,7 +72,7 @@ fn check(manual: bool) {
         }
     }
     let proxy = tg().proxy();
-    run(
+    crate::run_always(
         async move { update::check(&proxy, env!("CARGO_PKG_VERSION")).await },
         move |result| {
             with_app(|app| {
@@ -126,7 +126,7 @@ fn install() {
     let proxy = tg().proxy();
     let total = asset.size;
     let last = Arc::new(AtomicI32::new(-1));
-    run(
+    crate::run_always(
         async move {
             update::download(&proxy, &release, &dir, move |bytes| {
                 let percent = if total > 0 { (bytes.min(total) * 100 / total) as i32 } else { 0 };

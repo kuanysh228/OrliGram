@@ -172,7 +172,8 @@ fn start(row: &MessageRow, dir: PathBuf, name: Option<String>) {
     let total = row.file_size.max(0) as u64;
     let last = Arc::new(AtomicI32::new(-1));
     let Some(runtime) = RUNTIME.get() else { return };
-    let handle = runtime.spawn(async move {
+    let epoch = crate::accounts::epoch();
+    let handle = runtime.spawn(crate::accounts::bound(async move {
         let result = chats::save_file(tg(), peer, id, dir, name, move |bytes| {
             // Redraw at most once per percent (or per 256 KB when the size is unknown).
             let step = if total > 0 { (bytes.min(total) * 100 / total) as i32 } else { (bytes >> 18) as i32 };
@@ -193,8 +194,12 @@ fn start(row: &MessageRow, dir: PathBuf, name: Option<String>) {
             });
         })
         .await;
-        let _ = slint::invoke_from_event_loop(move || done(key, result));
-    });
+        let _ = slint::invoke_from_event_loop(move || {
+            if epoch == crate::accounts::epoch() {
+                done(key, result);
+            }
+        });
+    }));
     JOBS.with(|jobs| {
         jobs.borrow_mut().insert(key, Job { progress: 0.0, bytes: 0, path: None, abort: Some(handle.abort_handle()) });
     });
@@ -276,14 +281,24 @@ fn save_as(row: MessageRow) {
         dialog = with_parent;
     }
     let Some(runtime) = RUNTIME.get() else { return };
+    let epoch = crate::accounts::epoch();
     runtime.spawn(async move {
         let Some(file) = dialog.save_file().await else { return };
         let path = file.path().to_path_buf();
         let _ = slint::invoke_from_event_loop(move || {
+            // Another account by now: the message is not there.
+            if epoch != crate::accounts::epoch() {
+                return;
+            }
             let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return };
             start(&row, dir.to_path_buf(), Some(name.to_string_lossy().into_owned()));
         });
     });
+}
+
+/// Drops the rows' download states (another account takes the window).
+pub fn forget() {
+    JOBS.with(|jobs| jobs.borrow_mut().clear());
 }
 
 /// A name for media without one of its own ("video_123.mp4").

@@ -118,6 +118,51 @@ pub fn is_all() -> bool {
     with_active(|folder| folder.is_none())
 }
 
+/// The column's picture for a folder: filled-icon commands, or the folder's own
+/// emoji when there is no drawing for it (the commands are then empty).
+fn icon(folder: &Folder) -> (&'static str, String) {
+    const CHAT: &str = "M9 3C5 3 2 5.6 2 9c0 1.7.8 3.2 2 4.3L3 17l4-2.2c.6.1 1.3.2 2 .2 4 0 7-2.6 7-6s-3-6-7-6zM17.5 9.5c0 4.1-3.6 7-8 7.4 1.3 2 3.500 3.100 6 3.100.7 0 1.300-.1 2-.2l3.500 2-.8-3.200c1.100-1 1.800-2.400 1.800-3.900 0-2.400-1.800-4.400-4.500-5.200z";
+    const UNREAD: &str = "M11 4C6 4 2 7.100 2 11c0 1.900 1 3.600 2.500 4.900L3.500 20l4.500-2.200c.9.2 1.9.2 3 .2 5 0 9-3.100 9-7h-1a4 4 0 0 1-4-6C13.700 4.400 12.400 4 11 4zM19 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
+    const PERSON: &str = "M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM12 13.500c5 0 8.500 2.800 8.500 7.500h-17c0-4.700 3.500-7.500 8.500-7.500z";
+    const GROUP: &str = "M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM9 13.500c4.500 0 7.500 2.500 7.500 6.500h-15c0-4 3-6.500 7.500-6.500zM17 5a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zM17 13.500c3.500 0 5.500 2.300 5.500 5.500H18c0-2.200-.9-4-2.500-5.300z";
+    const CHANNEL: &str = "M3 9h4l11-5v16L7 15H3zM7 16h3l1.500 5h-3zM19.500 9a3 3 0 0 1 0 6z";
+    const BOT: &str = "M11 2h2v4h-2zM7 6h10a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5v-4a5 5 0 0 1 5-5zM8.500 11a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM15.500 11a2 2 0 1 0 0 4 2 2 0 0 0 0-4z";
+    const STAR: &str = "M12 3l2.700 5.600 6.100.8-4.500 4.200 1.100 6-5.400-3-5.400 3 1.100-6L3.200 9.400l6.100-.8z";
+    const WORK: &str = "M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2h-2V6h-4v1zM3 8h18v4H3zM3 13h18v7H3z";
+    const HOME: &str = "M12 3l10 9h-3v9h-5v-6h-4v6H5v-9H2z";
+    const BELL: &str = "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 19h4a2 2 0 0 1-4 0z";
+    const FOLDER: &str = "M3 6a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
+    let emoji = folder.emoticon.as_deref().unwrap_or("").trim_end_matches('\u{fe0f}');
+    let drawn = match emoji {
+        "💬" => CHAT,
+        "✅" => UNREAD,
+        "👤" => PERSON,
+        "👥" => GROUP,
+        "📢" => CHANNEL,
+        "🤖" => BOT,
+        "⭐" => STAR,
+        "💼" => WORK,
+        "🏠" => HOME,
+        "🔔" => BELL,
+        "📁" => FOLDER,
+        // None chosen: go by what the folder collects.
+        "" => match (folder.contacts || folder.non_contacts, folder.groups, folder.channels, folder.bots) {
+            (true, false, false, false) => PERSON,
+            (false, true, false, false) => GROUP,
+            (false, false, true, false) => CHANNEL,
+            (false, false, false, true) => BOT,
+            _ => FOLDER,
+        },
+        _ => return ("", emoji.to_owned()),
+    };
+    (drawn, String::new())
+}
+
+/// "All Chats": two speech bubbles.
+fn icon_of_all() -> &'static str {
+    "M9 3C5 3 2 5.6 2 9c0 1.7.8 3.2 2 4.3L3 17l4-2.2c.6.1 1.3.2 2 .2 4 0 7-2.6 7-6s-3-6-7-6zM17.5 9.5c0 4.1-3.6 7-8 7.4 1.3 2 3.500 3.100 6 3.100.7 0 1.300-.1 2-.2l3.500 2-.8-3.200c1.100-1 1.800-2.400 1.800-3.900 0-2.400-1.800-4.400-4.500-5.200z"
+}
+
 /// Redraws the tabs and their unread counters (chats with unread messages,
 /// not muted ones, as in the WebView build).
 pub fn refresh_tabs(ui: &AppWindow, dialogs: &[DialogRow]) {
@@ -127,7 +172,15 @@ pub fn refresh_tabs(ui: &AppWindow, dialogs: &[DialogRow]) {
             return Vec::new();
         }
         let current = state.list.iter().any(|f| f.id == state.active);
-        let mut tabs = vec![FolderTab { title: tr!("All Chats").into(), unread: 0, on: !current }];
+        // Only the column counts "All Chats", as Telegram Desktop does.
+        let all = dialogs.iter().filter(|d| d.unread > 0 && !d.muted && !d.archived).count();
+        let mut tabs = vec![FolderTab {
+            title: tr!("All Chats").into(),
+            unread: if ui.get_folders_side() { all as i32 } else { 0 },
+            on: !current,
+            icon: icon_of_all().into(),
+            emoji: Default::default(),
+        }];
         for folder in &state.list {
             let unread = dialogs
                 .iter()
@@ -137,6 +190,8 @@ pub fn refresh_tabs(ui: &AppWindow, dialogs: &[DialogRow]) {
                 title: folder.title.as_str().into(),
                 unread: unread as i32,
                 on: current && folder.id == state.active,
+                icon: icon(folder).0.into(),
+                emoji: icon(folder).1.into(),
             });
         }
         tabs
@@ -159,6 +214,13 @@ pub fn load() {
         });
         with_app(|app| app.refresh_dialogs());
     });
+}
+
+/// The same for a switch of accounts, with the new one's remembered tab.
+pub fn reset(ui: &AppWindow) {
+    clear();
+    STATE.with(|state| state.borrow_mut().active = load_active());
+    refresh_tabs(ui, &[]);
 }
 
 /// Forgets everything (sign-out).
@@ -234,12 +296,14 @@ pub fn wire(window: &AppWindow) {
         }) else {
             return;
         };
+        let side = ui().is_some_and(|ui| ui.get_folders_side());
+        let (back, forward) = if side { (tr!("Move up"), tr!("Move down")) } else { (tr!("Move left"), tr!("Move right")) };
         let mut items = Vec::new();
         if pos > 0 {
-            items.push(crate::context_menu::entry("folder-left", &tr!("Move left"), "M15 5l-7 7 7 7"));
+            items.push(crate::context_menu::entry("folder-left", &back, if side { "M5 15l7-7 7 7" } else { "M15 5l-7 7 7 7" }));
         }
         if pos + 1 < len {
-            items.push(crate::context_menu::entry("folder-right", &tr!("Move right"), "M9 5l7 7-7 7"));
+            items.push(crate::context_menu::entry("folder-right", &forward, if side { "M5 9l7 7 7-7" } else { "M9 5l7 7-7 7" }));
         }
         items.push(crate::context_menu::entry("folder-reset", &tr!("Reset order"), "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"));
         crate::context_menu::show(items, crate::context_menu::MenuTarget::Folder(index), x, y);
@@ -249,6 +313,18 @@ pub fn wire(window: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icons_follow_the_emoji_then_the_rules() {
+        let mut f = folder();
+        f.emoticon = Some("⭐\u{fe0f}".into());
+        assert!(!icon(&f).0.is_empty());
+        f.emoticon = Some("🐱".into());
+        assert_eq!(icon(&f), ("", "🐱".to_owned()));
+        f.emoticon = None;
+        f.contacts = false;
+        assert!(icon(&f).0.starts_with("M9 4a4"), "groups only");
+    }
 
     #[test]
     fn reorders_folders_and_keeps_unknown_after() {

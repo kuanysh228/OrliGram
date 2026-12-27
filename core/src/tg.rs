@@ -634,6 +634,12 @@ impl Telegram {
         self.locked.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// The media cache has one key for the process: the account on screen
+    /// puts its own there.
+    pub fn apply_media_key(&self) {
+        vault::set_media_key(self.key());
+    }
+
     fn key(&self) -> Option<Arc<vault::Key>> {
         self.key.lock().ok().and_then(|k| k.clone())
     }

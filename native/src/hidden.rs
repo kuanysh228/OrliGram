@@ -55,6 +55,14 @@ fn save(file: &HiddenFile) {
     }
 }
 
+/// Reads the open account's list anew; locked, as at start-up.
+pub fn reload(ui: &AppWindow) {
+    STATE.with(|s| {
+        *s.borrow_mut() = State { loaded: false, file: HiddenFile::default(), unlocked: false };
+    });
+    refresh_ui(ui);
+}
+
 pub fn has_passcode() -> bool {
     STATE.with(|s| {
         let mut s = s.borrow_mut();

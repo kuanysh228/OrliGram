@@ -314,13 +314,20 @@ fn sign_out() {
     });
 }
 
+/// Set while a lost session is being checked.
+static CHECKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A switch of accounts drops the check's result.
+pub fn forget_session_check() {
+    CHECKING.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// An error saying this session is not signed in: the window goes back to
 /// the sign-in instead of showing what it had (true when handled).
 /// Revoked sessions are forgotten here at once; "not signed in" first asks
 /// Telegram, and only a session that really is not authorized is dropped.
 pub(crate) fn session_lost(code: &str) -> bool {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static CHECKING: AtomicBool = AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
     let gone = oxigram_core::tg::session_gone(code);
     if !gone && code != "NOT_AUTHORIZED" {
         return false;

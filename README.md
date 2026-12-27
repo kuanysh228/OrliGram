@@ -81,8 +81,8 @@ is no browser engine and no GPU driver in memory.
 </tr>
 </table>
 
-**Accounts:** add as many as you like in Settings; one is online at a
-time, and switching restarts the app.
+**Accounts:** add as many as you like in Settings. All stay connected and
+notify; only the open one loads chats and media.
 
 **Not yet:** MTProto proxies, animated (Lottie) stickers, calls,
 stories, recording voice messages, secret chats.

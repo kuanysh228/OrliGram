@@ -30,6 +30,7 @@ mod messages;
 mod picker;
 mod pictures;
 mod pinned;
+mod places;
 mod polls;
 mod replies;
 mod notify;
@@ -84,21 +85,35 @@ const AVATAR_PX: f32 = 48.0;
 const MAX_DIALOGS: usize = 2000;
 
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-static TELEGRAM: OnceLock<Telegram> = OnceLock::new();
 
+/// The account of the running task, or the one on screen.
 fn tg() -> &'static Telegram {
-    TELEGRAM.get().expect("set in main")
+    accounts::ACCOUNT.try_with(|account| *account).unwrap_or_else(|_| accounts::active())
 }
 
-/// Runs `work` on tokio and hands its result to `done` on the UI thread.
+/// Like `run_always`, but the result is dropped if another account is on
+/// screen by then.
 fn run<T: Send + 'static>(
     work: impl Future<Output = T> + Send + 'static,
     done: impl FnOnce(T) + Send + 'static,
 ) {
-    RUNTIME.get().expect("set in main").spawn(async move {
+    let epoch = accounts::epoch();
+    run_always(work, move |value| {
+        if epoch == accounts::epoch() {
+            done(value);
+        }
+    });
+}
+
+/// Runs `work` on tokio and hands its result to `done` on the UI thread.
+fn run_always<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+    done: impl FnOnce(T) + Send + 'static,
+) {
+    RUNTIME.get().expect("set in main").spawn(accounts::bound(async move {
         let value = work.await;
         let _ = slint::invoke_from_event_loop(move || done(value));
-    });
+    }));
 }
 
 /// View state, owned by the UI thread.
@@ -172,6 +187,7 @@ struct App {
     revealed_spoilers: HashSet<i32>,
     /// Visited chats for Mouse 4 / Mouse 5 back/forward navigation.
     nav_history: ChatHistory,
+    places: places::Places,
     export_peer: Option<i64>,
     online: bool,
     last_sync: std::time::Instant,
@@ -234,12 +250,18 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 /// Live events from the update task, delivered on the UI thread.
-struct WindowSink;
+/// Feeds the window while the account it was attached for is on screen.
+struct WindowSink {
+    epoch: u64,
+}
 
 impl EventSink for WindowSink {
     fn send(&self, events: Vec<UiEvent>) -> bool {
+        let epoch = self.epoch;
         slint::invoke_from_event_loop(move || {
-            with_app(|app| app.apply_events(events));
+            if epoch == accounts::epoch() {
+                with_app(|app| app.apply_events(events));
+            }
         })
         .is_ok()
     }
@@ -292,14 +314,14 @@ fn main() {
     if matches!(single::claim(&config.join(APP_ID)), single::Role::Second) {
         return;
     }
+    settings::set_dir(config.join(APP_ID));
     let profile = accounts::init(accounts::Dirs {
         config: config.join(APP_ID),
         data: data.join(APP_ID),
         cache: cache.join(APP_ID),
     });
-    settings::set_dir(profile.config.clone());
+    settings::set_account_dir(profile);
     drafts::load();
-    let _ = TELEGRAM.set(Telegram::new(profile.config, profile.data, profile.cache.join("media")));
     // Two workers are plenty for one connection and a few downloads.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -361,6 +383,7 @@ fn main() {
             bot_menu: bot_menu::BotMenu::default(),
             revealed_spoilers: HashSet::new(),
             nav_history: ChatHistory::default(),
+            places: places::Places::default(),
             export_peer: None,
             dialogs_epoch: 0,
             online: true,
@@ -527,12 +550,19 @@ fn main() {
         }
     });
 
-    tray::install_notifier(&tg().ui);
+    tray::install_notifier();
+    accounts::start();
     login_step(async { tg().state().await });
     // Shown before the tray hooks the window's events; the loop outlives the
     // window so the app can sit in the tray.
     ui.show().expect("window");
     let _tray_timer = tray::init(&ui);
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(50), move || {
+        if let Some(ui) = weak.upgrade() {
+            settings::apply_scale(&ui, settings::Settings::load().interface_scale);
+        }
+    });
     single::listen(&ui);
     autostart::sync(with_app(|app| app.settings.autostart).unwrap_or(false));
     if autostart::launched_by_system() {
@@ -573,6 +603,7 @@ fn forget_view() {
     with_app(|app| {
         app.chat = None;
         app.generation += 1;
+        app.places.clear();
         app.dialogs.clear();
         app.shown.clear();
         app.dialog_model.set_vec(Vec::new());
@@ -706,7 +737,7 @@ fn show_state(result: Result<UiState, UiError>) {
             accounts::remember(&me.name);
             update::at_start();
             if ui.get_stage() != "ready" {
-                tg().ui.attach(Box::new(WindowSink));
+                tg().ui.attach(Box::new(WindowSink { epoch: accounts::epoch() }));
                 load_dialogs();
                 folders::load();
             }
@@ -892,11 +923,11 @@ pub(crate) fn prefetch_top() {
     if peers.is_empty() {
         return;
     }
-    RUNTIME.get().expect("set in main").spawn(async move {
+    RUNTIME.get().expect("set in main").spawn(accounts::bound(async move {
         for peer in peers {
             let _ = chats::history(tg(), peer, None, settings::PREFETCH_PAGE).await;
         }
-    });
+    }));
 }
 
 fn more_dialogs() {
@@ -1050,6 +1081,7 @@ fn open_thread(channel_peer: i64, post_id: i32, discussion_peer: i64, thread_id:
     pictures::close_viewer();
     let Some(generation) = with_app(|app| {
         app.nav_history.visit(channel_peer, Some(post_id));
+        app.remember_place();
         app.chat = Some(discussion_peer);
         app.thread = Some(thread_id);
         app.generation += 1;
@@ -1170,6 +1202,7 @@ fn open_chat_internal(peer: i64, target: Option<i32>, record_history: bool) {
         } else {
             None
         };
+        app.remember_place();
         app.chat = Some(peer);
         app.thread = None;
         app.generation += 1;
@@ -1202,6 +1235,7 @@ fn open_chat_internal(peer: i64, target: Option<i32>, record_history: bool) {
             ui.set_chat_error(SharedString::new());
             app.show_chat_rights(&ui);
             ui.set_chat_open(true);
+            ui.set_list_narrow(app.settings.collapse_list);
             ui.set_history_loading(true);
             // Its draft, if the chat has one.
             ui.invoke_set_composer(drafts::get(peer).into());
@@ -1259,7 +1293,9 @@ fn open_chat_internal(peer: i64, target: Option<i32>, record_history: bool) {
     }
     let unread = with_app(|app| app.dialog(peer).is_some_and(|d| d.unread > 0)).unwrap_or(false);
     let jump_after = unread_after.map(|(id, _)| id);
-    if let Some((read_inbox, unread_count)) = unread_after
+    if let Some(place) = with_app(|app| app.places.take(peer)).flatten() {
+        resume(place, generation);
+    } else if let Some((read_inbox, unread_count)) = unread_after
         && unread_count >= HISTORY_PAGE as i32
     {
         search::load_unread_window(peer, read_inbox, generation);
@@ -1305,6 +1341,41 @@ fn open_chat_internal(peer: i64, target: Option<i32>, record_history: bool) {
     if unread {
         mark_read(peer);
     }
+}
+
+/// Shows the remembered rows where they were, then brings them up to date.
+fn resume(place: places::Place, generation: u64) {
+    let peer = place.peer;
+    with_app(|app| {
+        app.messages = place.rows;
+        app.history_done = place.history_done;
+        let items: Vec<MessageItem> = (0..app.messages.len()).map(|i| app.item(i)).collect();
+        app.message_model.set_vec(items);
+        if let Some(ui) = app.ui.upgrade()
+            && let Some(index) = app.messages.iter().position(|m| m.id == place.top)
+        {
+            let head = app.album(index).start;
+            ui.invoke_restore_to(head as i32, app.messages[head].id, place.offset);
+        }
+    });
+    run(async move { chats::history(tg(), peer, None, HISTORY_PAGE).await }, move |fresh| {
+        with_app(|app| {
+            if app.generation != generation {
+                return;
+            }
+            app.history_loading = false;
+            if let Some(ui) = app.ui.upgrade() {
+                ui.set_history_loading(false);
+            }
+            match fresh {
+                Ok(mut rows) => {
+                    rows.reverse();
+                    app.update_messages(rows);
+                }
+                Err(err) => app.chat_error(&err),
+            }
+        });
+    });
 }
 
 fn mark_read(peer: i64) {
@@ -1718,8 +1789,13 @@ impl App {
         };
         // Reactions go under the picture, with the time below them.
         let media_only = media.is_some() && text.is_empty() && label.is_empty() && file_items.is_empty() && !has_reactions;
+        let web = m.web.as_ref().filter(|_| parts.len() == 1);
         MessageItem {
             id: m.id,
+            web_url: web.map(|w| w.url.as_str()).unwrap_or_default().into(),
+            web_site: web.map(|w| w.site.as_str()).unwrap_or_default().into(),
+            web_title: web.map(|w| w.title.as_str()).unwrap_or_default().into(),
+            web_text: web.map(|w| w.description.as_str()).unwrap_or_default().into(),
             multiline: text.contains('\n'),
             text: text.into(),
             media: label.into(),
@@ -1786,6 +1862,45 @@ impl App {
             if head != index {
                 self.message_model.set_row_data(head, self.item(head));
             }
+        }
+    }
+
+    /// Keeps the open chat's rows and position, unless it is at the end.
+    fn remember_place(&mut self) {
+        let (Some(peer), None, Some(ui)) = (self.chat, self.thread, self.ui.upgrade()) else { return };
+        if ui.get_stick_bottom() || self.search.detached || self.messages.is_empty() {
+            self.places.forget(peer);
+            return;
+        }
+        self.places.put(places::Place {
+            peer,
+            rows: self.messages.clone(),
+            history_done: self.history_done,
+            top: ui.get_top_id(),
+            offset: ui.get_top_offset(),
+        });
+    }
+
+    /// Folds the newest page into remembered rows without moving the view.
+    fn update_messages(&mut self, fresh: Vec<MessageRow>) {
+        let mut merged = self.messages.clone();
+        if !places::merge(&mut merged, fresh.clone()) {
+            self.history_done = fresh.len() < HISTORY_PAGE;
+            self.set_messages(fresh);
+            return;
+        }
+        let old = self.messages.len();
+        self.messages = merged;
+        // Row by row: replacing the model would jump the view.
+        for index in 0..self.messages.len() {
+            if index < self.message_model.row_count() {
+                self.message_model.set_row_data(index, self.item(index));
+            } else {
+                self.message_model.push(self.item(index));
+            }
+        }
+        for _ in self.messages.len()..old {
+            self.message_model.remove(self.message_model.row_count() - 1);
         }
     }
 

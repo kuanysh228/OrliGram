@@ -242,6 +242,12 @@ pub fn init(ui: &AppWindow) -> slint::Timer {
             }
             // Restored or uncovered: the old picture may be gone.
             winit::event::WindowEvent::Occluded(false) => repaint_soon(),
+            // Slint takes the system's factor alone: put ours back on top.
+            winit::event::WindowEvent::ScaleFactorChanged { .. } => slint::Timer::single_shot(std::time::Duration::ZERO, || {
+                if let Some(ui) = crate::ui() {
+                    crate::settings::apply_scale(&ui, crate::settings::Settings::load().interface_scale);
+                }
+            }),
             // Files dragged onto the window (see sending.rs).
             winit::event::WindowEvent::DroppedFile(path) => crate::sending::dropped(path.clone()),
             winit::event::WindowEvent::HoveredFile(_) => crate::sending::hover(true),
@@ -309,8 +315,8 @@ pub fn init(ui: &AppWindow) -> slint::Timer {
 }
 
 /// Start-up hook: registers the notifier with the core.
-pub fn install_notifier(ui: &oxigram_core::updates::UiSink) {
-    notify::install(ui, settings::Settings::load().mute_all);
+pub fn install_notifier() {
+    notify::install(settings::Settings::load().mute_all);
 }
 
 #[cfg(test)]

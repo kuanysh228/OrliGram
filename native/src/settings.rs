@@ -3,7 +3,7 @@
 //! which holds the API keys and is not ours to rewrite.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 use oxigram_core::tr;
 use serde::{Deserialize, Serialize};
@@ -24,9 +24,18 @@ pub fn set_dir(dir: PathBuf) {
     let _ = DIR.set(dir);
 }
 
-/// The config folder, once `set_dir` has run.
-pub fn dir() -> Option<&'static Path> {
-    DIR.get().map(PathBuf::as_path)
+/// The open account's config folder, where its drafts and the like live.
+/// The settings themselves are the app's and stay in `set_dir`'s.
+static ACCOUNT_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+pub fn set_account_dir(dir: PathBuf) {
+    if let Ok(mut slot) = ACCOUNT_DIR.write() {
+        *slot = Some(dir);
+    }
+}
+
+pub fn dir() -> Option<PathBuf> {
+    ACCOUNT_DIR.read().ok().and_then(|slot| slot.clone())
 }
 
 /// Same keys and defaults as the WebView client's settings.
@@ -81,6 +90,18 @@ pub struct Settings {
     /// Single-column compact layout for small screens and handhelds.
     #[serde(rename = "compactMode")]
     pub compact_mode: bool,
+    /// Folders as a column of icons on the left, not tabs above the list.
+    #[serde(rename = "foldersSide")]
+    pub folders_side: bool,
+    /// Size of the whole interface in percent of the system's.
+    #[serde(rename = "interfaceScale")]
+    pub interface_scale: u32,
+    /// An open chat shrinks the chat list to avatars.
+    #[serde(rename = "collapseList")]
+    pub collapse_list: bool,
+    /// The own phone number stays masked (screenshots, screen sharing).
+    #[serde(rename = "hidePhone")]
+    pub hide_phone: bool,
 }
 
 impl Default for Settings {
@@ -105,6 +126,10 @@ impl Default for Settings {
             player_repeat: "off".to_owned(),
             ui_scale: None,
             compact_mode: false,
+            folders_side: true,
+            interface_scale: 100,
+            collapse_list: true,
+            hide_phone: true,
         }
     }
 }
@@ -149,6 +174,9 @@ impl Settings {
             "lightTheme" => &mut self.light_theme,
             "autoUpdate" => &mut self.auto_update,
             "compactMode" => &mut self.compact_mode,
+            "foldersSide" => &mut self.folders_side,
+            "collapseList" => &mut self.collapse_list,
+            "hidePhone" => &mut self.hide_phone,
             _ => return None,
         })
     }
@@ -169,6 +197,9 @@ impl Settings {
             ("lightTheme", tr!("Light theme"), tr!("A light look instead of the dark one.")),
             ("autoUpdate", tr!("Check for updates automatically"), tr!("Once a day, one request to GitHub, through the proxy if one is set.")),
             ("compactMode", tr!("Compact mode"), tr!("Single-column layout: shows either the chat list or the open chat. Good for small screens and handhelds.")),
+            ("foldersSide", tr!("Folders on the left"), tr!("A column of icons instead of tabs above the chat list.")),
+            ("collapseList", tr!("Narrow chat list"), tr!("Opening a chat shrinks the list to pictures. Drag its edge to change.")),
+            ("hidePhone", tr!("Hide my phone number"), tr!("Masked in the interface until you press the eye.")),
         ];
         rows.into_iter()
             .map(|(key, title, note)| SaverOption {
@@ -188,7 +219,7 @@ impl Settings {
 fn group(key: &str) -> &'static str {
     match key {
         "muteAll" => "notifications",
-        "gpuRender" | "autostart" | "lightTheme" | "autoUpdate" | "compactMode" => "general",
+        "gpuRender" | "autostart" | "lightTheme" | "autoUpdate" | "compactMode" | "foldersSide" | "collapseList" | "hidePhone" => "general",
         _ => "data",
     }
 }
@@ -222,6 +253,9 @@ fn cycle_language() {
 pub fn wire(window: &AppWindow) {
     window.on_cycle_text_size(cycle_text_size);
     window.on_zoom_ui(zoom_ui);
+    window.on_set_interface_scale(set_interface_scale);
+    window.set_interface_scale(Settings::load().interface_scale as i32);
+    window.set_hide_phone(Settings::load().hide_phone);
     window.on_cycle_language(cycle_language);
     window.set_language_label(language_label(&Settings::load().language).into());
     apply_look(window);
@@ -257,6 +291,22 @@ pub fn wire(window: &AppWindow) {
                     apply_look(&ui);
                 }
             }
+            "collapseList" => {
+                if let Some(ui) = ui() {
+                    ui.set_list_narrow(on && ui.get_chat_open());
+                }
+            }
+            "hidePhone" => {
+                if let Some(ui) = ui() {
+                    ui.set_hide_phone(on);
+                }
+            }
+            "foldersSide" => {
+                if let Some(ui) = ui() {
+                    ui.set_folders_side(on);
+                    with_app(|app| app.refresh_dialogs());
+                }
+            }
             "compactMode" => {
                 if let Some(ui) = ui() {
                     ui.set_compact_mode(on);
@@ -278,6 +328,56 @@ pub fn wire(window: &AppWindow) {
             _ => {}
         }
     });
+}
+
+/// Scales everything on screen: `percent` of what the system asks for.
+pub fn apply_scale(ui: &AppWindow, percent: u32) {
+    use slint::ComponentHandle;
+    use slint::platform::WindowEvent;
+    use slint::winit_030::WinitWindowAccessor;
+    // No window yet (not shown): the caller asks again once there is one.
+    let Some((system, size)) = ui.window().with_winit_window(|w| (w.scale_factor(), w.inner_size())) else { return };
+    let factor = system as f32 * percent.clamp(SCALE_MIN, SCALE_MAX) as f32 / 100.0;
+    ui.window().dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: factor });
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: slint::LogicalSize::new(size.width as f32 / factor, size.height as f32 / factor),
+    });
+}
+
+const SCALE_MIN: u32 = 75;
+const SCALE_MAX: u32 = 200;
+
+fn set_interface_scale(percent: i32) {
+    let percent = (percent.max(0) as u32).clamp(SCALE_MIN, SCALE_MAX);
+    with_app(|app| {
+        app.settings.interface_scale = percent;
+        app.settings.save();
+    });
+    if let Some(ui) = ui() {
+        ui.set_interface_scale(percent as i32);
+        apply_scale(&ui, percent);
+        redecode_pictures();
+    }
+}
+
+/// Pictures are decoded for the pixels they cover: after a change of scale
+/// the old ones are dropped and asked for again.
+fn redecode_pictures() {
+    crate::contacts::clear();
+    with_app(|app| {
+        app.avatars.clear();
+        app.avatar_order.clear();
+        app.avatar_pending.clear();
+        app.thumbs.clear();
+        // New rows ask for their pictures as they appear.
+        app.refresh_dialogs();
+        let items: Vec<crate::MessageItem> = (0..app.messages.len()).map(|i| app.item(i)).collect();
+        app.message_model.set_vec(items);
+        if let Some(ui) = app.ui.upgrade() {
+            app.show_chat_photo(&ui);
+        }
+    });
+    menus::reload_me_photo();
 }
 
 /// The message text scale of a "Text size" choice (as in the WebView build).
@@ -310,6 +410,7 @@ pub fn apply_look(ui: &AppWindow) {
     theme.set_scale(ui_scale.unwrap_or_else(|| scale(&size)));
     ui.set_text_size_label(size_label(&size).into());
     ui.set_compact_mode(compact);
+    ui.set_folders_side(with_app(|app| app.settings.folders_side).unwrap_or(true));
 }
 
 /// Adjusts the interface scale with Ctrl+wheel over the chat or chat list.

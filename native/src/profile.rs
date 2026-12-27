@@ -283,7 +283,8 @@ fn lines(info: &PeerInfo) -> Vec<ProfileLine> {
     let group_like = info.kind == "group" || info.kind == "channel";
     let line = |value: String, label: &str| ProfileLine { value: value.into(), label: label.into() };
     let mut rows = Vec::new();
-    if let Some(phone) = info.phone.as_deref().filter(|p| !p.is_empty()) {
+    let hidden = with_app(|app| app.settings.hide_phone && app.chat == Some(app.me_id)).unwrap_or(false);
+    if let Some(phone) = info.phone.as_deref().filter(|p| !p.is_empty() && !hidden) {
         let phone = phone.trim_start_matches('+');
         rows.push(line(format!("+{phone}"), &tr!("Phone")));
     }

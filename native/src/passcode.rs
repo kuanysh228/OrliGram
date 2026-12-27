@@ -153,8 +153,12 @@ fn unlock_error(err: &oxigram_core::error::UiError) -> String {
 /// nothing to lock, and the tray must not drop the user into the settings:
 /// it says so and stays where it is.
 pub fn lock_now() {
+    let others = crate::accounts::any_unlocked_passcode();
+    crate::accounts::lock_others();
     if !tg().passcode_on() {
-        crate::menus::toast(tr!("Set a passcode first"));
+        if !others {
+            crate::menus::toast(tr!("Set a passcode first"));
+        }
         return;
     }
     if tg().is_locked() {
@@ -167,7 +171,7 @@ pub fn lock_now() {
 
 fn check_idle() {
     let minutes = with_app(|app| app.settings.auto_lock).unwrap_or(0);
-    if minutes == 0 || !tg().passcode_on() || tg().is_locked() {
+    if minutes == 0 || !crate::accounts::any_unlocked_passcode() {
         return;
     }
     let idle = LAST_INPUT.with(Cell::get).elapsed();

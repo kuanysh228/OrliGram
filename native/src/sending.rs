@@ -108,6 +108,11 @@ fn st<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with(|s| f(&mut s.borrow_mut()))
 }
 
+/// Something is being uploaded right now.
+pub fn busy() -> bool {
+    st(|s| s.send.is_some())
+}
+
 pub fn wire(ui: &AppWindow) {
     ui.on_attach(pick_files);
     ui.on_send_remove(remove);
@@ -626,7 +631,7 @@ fn go(caption: SharedString, compress: bool) {
     st(|s| s.running = None);
 
     let Some(runtime) = RUNTIME.get() else { return };
-    let handle = runtime.spawn(send_all(peer, caption, reply, groups));
+    let handle = runtime.spawn(crate::accounts::bound(send_all(peer, caption, reply, groups)));
     st(|s| {
         s.send = Some(Active {
             abort: handle.abort_handle(),

@@ -5,7 +5,7 @@ use oxigram_core::proxy::ProxyConfig;
 use oxigram_core::tr;
 use slint::SharedString;
 
-use crate::{AppWindow, format, login_step, run, tg, ui};
+use crate::{AppWindow, format, login_step, tg, ui};
 
 pub fn wire(window: &AppWindow) {
     window.on_open_proxy(|| {
@@ -29,7 +29,7 @@ pub fn wire(window: &AppWindow) {
         window.set_proxy_busy(true);
         window.set_proxy_status_ok(false);
         window.set_proxy_status(tr!("Checking…").into());
-        run(async move { oxigram_core::proxy::check(&config).await }, |result| {
+        crate::run_always(async move { oxigram_core::proxy::check(&config).await }, |result| {
             let Some(ui) = ui() else { return };
             ui.set_proxy_busy(false);
             match result {
@@ -50,7 +50,10 @@ pub fn wire(window: &AppWindow) {
             return;
         }
         window.set_proxy_busy(true);
-        run(async move { tg().set_proxy(config).await }, |result| {
+        crate::run_always(async move { tg().set_proxy(config).await }, |result| {
+            if result.is_ok() {
+                crate::accounts::share_proxy();
+            }
             let Some(ui) = ui() else { return };
             ui.set_proxy_busy(false);
             match result {

@@ -2337,3 +2337,36 @@ msgstr "Аккаунт {}"
 
 msgid "Add account"
 msgstr "Добавить аккаунт"
+
+msgid "Wait until sending or export is finished"
+msgstr "Дождитесь окончания отправки или экспорта"
+
+msgid "Move up"
+msgstr "Выше"
+
+msgid "Move down"
+msgstr "Ниже"
+
+msgid "Folders on the left"
+msgstr "Папки слева"
+
+msgid "A column of icons instead of tabs above the chat list."
+msgstr "Колонка значков вместо вкладок над списком чатов."
+
+msgid "Interface scale"
+msgstr "Масштаб интерфейса"
+
+msgid "Sample message"
+msgstr "Пример сообщения"
+
+msgid "Narrow chat list"
+msgstr "Узкий список чатов"
+
+msgid "Opening a chat shrinks the list to pictures. Drag its edge to change."
+msgstr "При открытии чата список сжимается до аватарок. Ширину можно менять за край."
+
+msgid "Hide my phone number"
+msgstr "Скрывать мой номер"
+
+msgid "Masked in the interface until you press the eye."
+msgstr "Замаскирован в интерфейсе, пока не нажат глазок."

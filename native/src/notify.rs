@@ -34,20 +34,29 @@ pub fn set_mute_all(on: bool) {
     MUTE_ALL.store(on, Ordering::Relaxed);
 }
 
-pub struct SystemNotifier;
+/// One per account.
+pub struct SystemNotifier {
+    account: u32,
+}
 
 impl Notifier for SystemNotifier {
     fn looking(&self) -> bool {
-        SHOWN.load(Ordering::Relaxed) && FOCUSED.load(Ordering::Relaxed)
+        crate::accounts::is_active(self.account) && SHOWN.load(Ordering::Relaxed) && FOCUSED.load(Ordering::Relaxed)
     }
 
     fn show(&self, title: String, body: String, avatar: Option<(i64, String)>) {
+        crate::accounts::count_unread(self.account);
         if mute_all() {
             return;
         }
+        let Some(account) = crate::accounts::session(self.account) else { return };
+        let title = match crate::accounts::label(self.account) {
+            Some(name) => format!("{title} · {name}"),
+            None => title,
+        };
         // With a passcode cached pictures are sealed; the system's
         // notification could not read them (and must not get a plain copy).
-        let avatar = avatar.filter(|_| !crate::tg().passcode_on());
+        let avatar = avatar.filter(|_| !account.passcode_on());
         let Some((peer, photo)) = avatar else {
             present(&title, &body, None);
             return;
@@ -59,7 +68,7 @@ impl Notifier for SystemNotifier {
             return;
         };
         runtime.spawn(async move {
-            let fetch = oxigram_core::chats::avatar(crate::tg(), peer, &photo);
+            let fetch = oxigram_core::chats::avatar(account, peer, &photo);
             let path = match tokio::time::timeout(AVATAR_WAIT, fetch).await {
                 Ok(Ok(path)) => Some(std::path::PathBuf::from(path)),
                 _ => None,
@@ -99,14 +108,18 @@ fn present(title: &str, body: &str, avatar: Option<&std::path::Path>) {
     }
 }
 
-/// Registers the notifier with the core; once at start-up.
-pub fn install(ui: &oxigram_core::updates::UiSink, mute_all: bool) {
+/// Registers the app with the system; once at start-up.
+pub fn install(mute_all: bool) {
     #[cfg(windows)]
     win_identity::register();
     #[cfg(target_os = "macos")]
     let _ = notify_rust::set_application(crate::APP_ID);
     MUTE_ALL.store(mute_all, Ordering::Relaxed);
-    ui.set_notifier(Box::new(SystemNotifier));
+}
+
+/// Gives an account its notifier.
+pub fn attach(ui: &oxigram_core::updates::UiSink, account: u32) {
+    ui.set_notifier(Box::new(SystemNotifier { account }));
 }
 
 /// Same as APP_ID in main.rs and the installer's shortcut.

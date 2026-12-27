@@ -107,6 +107,7 @@ pub fn show_qr(ui: &AppWindow, path: &str, size: i32) {
 /// Leaving the QR step stops the polling.
 pub fn left_qr() {
     QR_TIMER.with(slint::Timer::stop);
+    QR_BUSY.with(|b| b.set(false));
 }
 
 fn poll_qr() {

@@ -2337,3 +2337,36 @@ msgstr "Обліковий запис {}"
 
 msgid "Add account"
 msgstr "Додати обліковий запис"
+
+msgid "Wait until sending or export is finished"
+msgstr "Дочекайтеся завершення надсилання або експорту"
+
+msgid "Move up"
+msgstr "Вище"
+
+msgid "Move down"
+msgstr "Нижче"
+
+msgid "Folders on the left"
+msgstr "Папки ліворуч"
+
+msgid "A column of icons instead of tabs above the chat list."
+msgstr "Колонка значків замість вкладок над списком чатів."
+
+msgid "Interface scale"
+msgstr "Масштаб інтерфейсу"
+
+msgid "Sample message"
+msgstr "Приклад повідомлення"
+
+msgid "Narrow chat list"
+msgstr "Вузький список чатів"
+
+msgid "Opening a chat shrinks the list to pictures. Drag its edge to change."
+msgstr "Під час відкриття чату список стискається до аватарок. Ширину можна міняти за край."
+
+msgid "Hide my phone number"
+msgstr "Приховувати мій номер"
+
+msgid "Masked in the interface until you press the eye."
+msgstr "Замаскований в інтерфейсі, доки не натиснуто око."

@@ -76,6 +76,9 @@ pub struct Settings {
     /// Custom UI scale set by Ctrl+wheel; `None` uses `text_size`.
     #[serde(rename = "uiScale")]
     pub ui_scale: Option<f32>,
+    /// Width of the chat list in logical pixels; narrow means pictures only.
+    #[serde(rename = "listWidth")]
+    pub list_width: f32,
 }
 
 impl Default for Settings {
@@ -98,6 +101,7 @@ impl Default for Settings {
             player_volume: 1.0,
             player_repeat: "off".to_owned(),
             ui_scale: None,
+            list_width: 340.0,
         }
     }
 }
@@ -211,6 +215,13 @@ fn cycle_language() {
 pub fn wire(window: &AppWindow) {
     window.on_cycle_text_size(cycle_text_size);
     window.on_zoom_ui(zoom_ui);
+    window.set_list_width(Settings::load().list_width);
+    window.on_save_list_width(|width| {
+        with_app(|app| {
+            app.settings.list_width = width;
+            app.settings.save();
+        });
+    });
     window.on_cycle_language(cycle_language);
     window.set_language_label(language_label(&Settings::load().language).into());
     apply_look(window);

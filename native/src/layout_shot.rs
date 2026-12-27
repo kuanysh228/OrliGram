@@ -70,6 +70,24 @@ fn hints_click(ui: &AppWindow, window: &Rc<MinimalSoftwareWindow>, dir: &std::pa
     assert!(opened.get() >= 0, "the click did not open a chat");
     println!("{} hints, opened chat {}", hints.len(), opened.get());
 
+    // Dragging the list's edge: narrow (pictures only), then wide again.
+    let drag = |from: f32, to: f32| {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let at = |x| slint::LogicalPosition::new(x, 400.0);
+        window.dispatch_event(WindowEvent::PointerMoved { position: at(from) });
+        window.dispatch_event(WindowEvent::PointerPressed { position: at(from), button: PointerEventButton::Left });
+        window.dispatch_event(WindowEvent::PointerMoved { position: at(to) });
+        window.dispatch_event(WindowEvent::PointerReleased { position: at(to), button: PointerEventButton::Left });
+        settle();
+    };
+    drag(337.0, 80.0);
+    assert_eq!(ui.get_list_width(), 68.0);
+    save(window, width, height, &dir.join("shot-compact.png"));
+    drag(65.0, 420.0);
+    assert!((ui.get_list_width() - 420.0).abs() < 4.0, "{}", ui.get_list_width());
+    ui.set_list_width(340.0);
+    println!("list resized by dragging");
+
     // A received photo opens from the keyboard.
     let cell = crate::MediaCell { id: 7, w: 300.0, h: 200.0, state: 2, ..Default::default() };
     let photo = crate::MessageItem {

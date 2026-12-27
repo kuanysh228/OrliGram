@@ -521,6 +521,8 @@ component Badge inherits Rectangle {
 
 component DialogRow inherits Rectangle {
     in property <DialogItem> item;
+    // The narrow list: the picture and the unread count only.
+    in property <bool> compact;
     callback clicked();
     callback context(length, length);
     callback zoom(length);
@@ -577,7 +579,7 @@ component DialogRow inherits Rectangle {
             }
         }
 
-        VerticalLayout {
+        if !root.compact: VerticalLayout {
             alignment: center;
             spacing: 3px;
             HorizontalLayout {
@@ -650,10 +652,20 @@ component DialogRow inherits Rectangle {
             }
         }
     }
+    if root.compact && root.item.unread > 0: Badge {
+        x: root.width - self.width - 4px;
+        y: root.height - self.height - 6px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        count: root.item.unread;
+        quiet: root.item.muted;
+        on-active: root.item.active;
+    }
 }
 
 component ArchiveRow inherits Rectangle {
     in property <string> label;
+    in property <bool> compact;
     callback clicked();
     height: max(66px, 66px * Theme.scale);
     background: touch.has-hover ? Theme.hover : transparent;
@@ -681,7 +693,7 @@ component ArchiveRow inherits Rectangle {
             }
         }
 
-        VerticalLayout {
+        if !root.compact: VerticalLayout {
             alignment: center;
             spacing: 3px;
             Text {
@@ -3551,7 +3563,18 @@ export component AppWindow inherits Window {
     // Wide windows keep the column beside the chat; narrow ones draw it over the chat
     property <length> info-width: min(340px, root.width);
     // (docked only while the chat beside it keeps 480 px: list 341 + chat + 340)
-    property <bool> info-docked: root.width >= 1161px;
+    property <bool> info-docked: root.width >= self.list-pane + 821px;
+    // The chat list's width as the user left it; under 150px it is pictures only.
+    in-out property <length> list-width: 340px;
+    callback save-list-width(length);
+    // Searching needs the whole list, so it opens up while that lasts.
+    property <bool> list-compact: root.list-width < 150px && !search.has-focus && search.text == "";
+    property <length> list-pane: self.list-compact ? 68px
+        : max(240px, min(root.list-width < 150px ? 340px : root.list-width, root.width - 360px));
+    // Below the narrowest full list it snaps to pictures only.
+    function set-list-width(wanted: length) {
+        root.list-width = wanted < 190px ? 68px : clamp(wanted, 240px, 600px);
+    }
 
     // Context menus
     callback dialog-menu(int, length, length);
@@ -3852,6 +3875,10 @@ export component AppWindow inherits Window {
             root.next-chat(a.name == "chat-next");
         } else if (a.name == "folder-next" || a.name == "folder-prev") {
             root.step-folder(a.name == "folder-next" ? n : -n);
+        } else if (a.name == "list-narrow" || a.name == "list-wide") {
+            let from = root.list-width < 150px ? (a.name == "list-wide" ? 200px : 68px) : root.list-pane;
+            root.set-list-width(from + (a.name == "list-wide" ? 40px : -60px) * n);
+            root.save-list-width(root.list-width);
         } else if (a.name == "insert") {
             if (root.chat-can-post) {
                 root.focus-composer();
@@ -4286,7 +4313,7 @@ export component AppWindow inherits Window {
 
         // ---- Left pane: search and chats
         Rectangle {
-            width: 340px;
+            width: root.list-pane;
             background: Theme.raised;
             VerticalLayout {
                 HorizontalLayout {
@@ -4323,7 +4350,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     // "↑ 0.3.1": opens "О программе" with the update.
-                    if !root.show-archive && root.update-version != "": VerticalLayout {
+                    if !root.list-compact && !root.show-archive && root.update-version != "": VerticalLayout {
                         alignment: center;
                         Rectangle {
                             width: update-label.preferred-width + 14px;
@@ -4369,6 +4396,8 @@ export component AppWindow inherits Window {
                         Rectangle {
                             height: 34px;
                             border-radius: 17px;
+                            // Kept while narrow (`o` focuses it), only unseen.
+                            opacity: root.list-compact ? 0 : 1;
                             background: Theme.input;
                             border-width: 1px;
                             border-color: search.has-focus ? Theme.accent : transparent;
@@ -4396,7 +4425,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if !root.online: Rectangle {
+                if !root.online && !root.list-compact: Rectangle {
                     background: #4a3a17;
                     height: 26px;
                     Text {
@@ -4405,7 +4434,7 @@ export component AppWindow inherits Window {
                         font-size: 12px;
                     }
                 }
-                if root.folder-tabs.length > 1 && !root.show-archive && search.text == "": FolderTabs {
+                if !root.list-compact && root.folder-tabs.length > 1 && !root.show-archive && search.text == "": FolderTabs {
                     tabs: root.folder-tabs;
                     pick(index) => {
                         root.pick-folder(index);
@@ -4413,6 +4442,7 @@ export component AppWindow inherits Window {
                 }
                 if root.archived-count > 0 && !root.show-archive && root.folder-all && search.text == "": ArchiveRow {
                     label: root.archived-label;
+                    compact: root.list-compact;
                     clicked => {
                         root.toggle-archive();
                     }
@@ -4425,6 +4455,7 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     for item[index] in root.dialogs: DialogRow {
                         item: item;
+                        compact: root.list-compact;
                         init => {
                             if (!item.has-photo) {
                                 root.want-avatar(index);
@@ -4537,6 +4568,21 @@ export component AppWindow inherits Window {
                     }
                     }
                 }
+                }
+            }
+            // Dragging the right edge resizes the list.
+            TouchArea {
+                x: parent.width - self.width;
+                width: 6px;
+                height: parent.height;
+                mouse-cursor: ew-resize;
+                moved => {
+                    root.set-list-width(self.absolute-position.x + self.mouse-x);
+                }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up) {
+                        root.save-list-width(root.list-width);
+                    }
                 }
             }
         }
@@ -7598,6 +7644,7 @@ export component AppWindow inherits Window {
                     + "\n/ — " + @tr("search in the chat")
                     + "\ne — " + @tr("edit the last message")
                     + "\nzi zo z0 — " + @tr("zoom")
+                    + "\n< > — " + @tr("width of the chat list")
                     + "\nSpace  h l  [ ] — " + @tr("play, seek, previous / next track")
                     + "\n+ -  R  x — " + @tr("volume, repeat, stop")
                     + "\n" + @tr("Viewer") + ": h j k l  + - 0  m  s"

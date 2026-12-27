@@ -82,6 +82,8 @@ impl Pending {
             (_, 'J') => "chat-next",
             (_, 'K') => "chat-prev",
             (_, 'o') => "find-chat",
+            (_, '<') => "list-narrow",
+            (_, '>') => "list-wide",
             (_, 'H') => "history-back",
             (_, 'L') => "history-forward",
             (CHAT, '/') => "find-message",
@@ -120,8 +122,8 @@ impl Pending {
 /// Russian and Ukrainian layouts on. '.' and ',' stay: "/" and "?" in the
 /// Russian layout.
 pub(crate) fn latin(key: char) -> char {
-    const CYRILLIC: &str = "йцукенгшщзфывапролджячсмитьхъіЙЦУКЕНГШЩЗФЫВАПРОЛДЖЯЧСМИТЬХЪІ.,";
-    const LATIN: &str = "qwertyuiopasdfghjkl;zxcvbnm[]sQWERTYUIOPASDFGHJKL:ZXCVBNM{}S/?";
+    const CYRILLIC: &str = "йцукенгшщзфывапролджячсмитьхъіЙЦУКЕНГШЩЗФЫВАПРОЛДЖЯЧСМИТЬХЪІ.,БЮ";
+    const LATIN: &str = "qwertyuiopasdfghjkl;zxcvbnm[]sQWERTYUIOPASDFGHJKL:ZXCVBNM{}S/?<>";
     CYRILLIC.chars().position(|c| c == key).and_then(|i| LATIN.chars().nth(i)).unwrap_or(key)
 }
 

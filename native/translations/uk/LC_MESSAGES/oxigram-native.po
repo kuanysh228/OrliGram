@@ -2289,3 +2289,6 @@ msgstr "те саме правою кнопкою (меню)"
 
 msgid "back / forward"
 msgstr "назад / вперед"
+
+msgid "width of the chat list"
+msgstr "ширина списку чатів"
